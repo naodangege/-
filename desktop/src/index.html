@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>音乐播放器</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 自定义标题栏 -->
+<div class="titlebar" id="titlebar">
+  <div class="tb-left">
+    <div class="tb-logo"><span class="logo-ring"></span><span class="logo-note">K</span></div>
+    <div class="tb-brand"><div class="brand-name">音乐播放器 <em>MUSIC</em></div></div>
+  </div>
+  <div class="tb-center">
+    <button class="nav-arrow" title="后退">‹</button>
+    <button class="nav-arrow" title="前进">›</button>
+    <div class="top-search"><span>⌕</span><input type="text" id="searchInput" placeholder="搜索歌曲 / 歌手 / 专辑"></div>
+  </div>
+  <div class="tb-actions">
+    <button class="tb-btn" id="btnLyricTop" title="歌词置顶">◎</button>
+    <button class="tb-btn" data-win="min" title="最小化">─</button>
+    <button class="tb-btn" data-win="max" title="最大化">□</button>
+    <button class="tb-btn close" data-win="close" title="关闭">✕</button>
+  </div>
+</div>
+
+<div class="app">
+  <!-- 左侧导航（酷狗式） -->
+  <aside class="sidebar">
+    <div class="side-group">
+      <div class="nav-item active" data-view="all">
+        <span class="ni-icon">♫</span><span class="ni-label">音乐</span><span class="ni-count" id="cntAll">0</span>
+      </div>
+      <div class="nav-item" data-view="liked">
+        <span class="ni-icon">♡</span><span class="ni-label">我的收藏</span><span class="ni-count" id="cntLiked">0</span>
+      </div>
+      <div class="nav-item" data-view="recent">
+        <span class="ni-icon">◷</span><span class="ni-label">最近播放</span><span class="ni-count" id="cntRecent">0</span>
+      </div>
+    </div>
+
+    <div class="side-divider"></div>
+
+    <div class="side-group">
+      <div class="side-cap"><span>我的音乐</span></div>
+      <div class="nav-item" data-view="all-folder">
+        <span class="ni-icon">⊞</span><span class="ni-label">本地与下载</span>
+      </div>
+      <div class="nav-item" data-view="liked">
+        <span class="ni-icon">♥</span><span class="ni-label">我喜欢的</span>
+      </div>
+    </div>
+
+    <div class="side-divider"></div>
+
+    <div class="side-group">
+      <div class="side-cap"><span>我的歌单</span><button class="side-add" id="btnImportFolder" title="导入文件夹">＋</button></div>
+      <div class="playlist-mini">
+        <div class="pl-cover"><span>♬</span></div>
+        <div class="pl-info">
+          <div class="pl-name">默认列表</div>
+          <div class="pl-sub" id="plSub">0 首</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-import">
+      <button class="import-btn primary" id="btnImportFiles"><span class="ib-plus">＋</span> 导入歌曲</button>
+      <button class="import-btn" id="btnExtractVideo" title="从视频无损提取音频"><span class="ib-plus">▶</span> 提取视频音频</button>
+      <button class="import-btn" id="btnDownloadUrl" title="粘贴链接下载视频或音频"><span class="ib-plus">⬇</span> 链接下载</button>
+    </div>
+
+    <!-- 链接下载面板 -->
+    <div class="url-panel" id="urlPanel">
+      <div class="url-row">
+        <input type="text" id="urlInput" placeholder="粘贴任意视频链接（B站 / 抖音 / 快手 / YouTube 等）">
+      </div>
+      <div class="url-row">
+        <button class="url-mode video" id="dlMode">📹 视频</button>
+        <button class="url-go" id="btnDownloadGo">开始下载</button>
+      </div>
+      <div class="url-result" id="urlResult" style="display:none"></div>
+    </div>
+
+    <div class="side-hud">
+      <div class="hud-row"><span>本地曲库</span><b id="hudTracks">0</b></div>
+      <div class="hud-row"><span>引擎</span><b>LOCAL</b></div>
+      <div class="hud-row"><span>状态</span><b class="hud-ok">就绪</b></div>
+    </div>
+  </aside>
+
+  <!-- 主内容 -->
+  <main class="content">
+    <!-- 顶部标签行 -->
+    <div class="tabs" id="tabs">
+      <div class="tab active" data-tab="recommend">推荐</div>
+      <div class="tab" data-tab="rank">排行榜</div>
+      <div class="tab" data-tab="artists">歌手</div>
+      <div class="tab" data-tab="albums">专辑</div>
+      <div class="tab" data-tab="songs">歌曲</div>
+    </div>
+
+    <div class="content-scroll" id="contentScroll">
+      <!-- 推荐页：酷狗式首页（轮播 + 金刚区 + 歌单 + 排行榜） -->
+      <section class="recommend-view" id="recommendView">
+        <!-- 轮播大图 -->
+        <div class="hero" id="hero">
+          <div class="hero-track" id="heroTrack">
+            <div class="hero-slide active" data-slide="0">
+              <div class="banner" id="banner">
+                <div class="banner-cover" id="bannerCover"><span>♫</span></div>
+                <div class="banner-body">
+                  <div class="banner-tag">NOW PLAYING · 正在播放</div>
+                  <div class="banner-title" id="heroTitle">音乐播放器</div>
+                  <div class="banner-sub" id="heroArtist">等待导入你的音乐</div>
+                  <div class="banner-badges">
+                    <span class="badge" id="badgeFmt">--</span>
+                    <span class="badge" id="badgeHz">--</span>
+                    <span class="badge" id="badgeBitrate">LOCAL</span>
+                  </div>
+                  <div class="spectrum" id="spectrum"></div>
+                </div>
+                <div class="vinyl-mini" id="vinylWrap">
+                  <div class="vinyl" id="vinyl"><div class="vinyl-grooves"></div><div class="vinyl-label" id="vinylLabel"><span>♪</span></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <button class="hero-arrow hero-prev" id="heroPrev" title="上一张">‹</button>
+          <button class="hero-arrow hero-next" id="heroNext" title="下一张">›</button>
+          <div class="hero-dots" id="heroDots"></div>
+        </div>
+
+        <!-- 金刚区快捷入口（酷狗式） -->
+        <div class="quick-nav" id="quickNav">
+          <div class="qn-item" data-nav="playlist"><span class="qn-ico qn-blue">♬</span><span class="qn-label">推荐歌单</span></div>
+          <div class="qn-item" data-nav="rank"><span class="qn-ico qn-red">♛</span><span class="qn-label">排行榜</span></div>
+          <div class="qn-item" data-nav="artists"><span class="qn-ico qn-purple">♙</span><span class="qn-label">歌手</span></div>
+          <div class="qn-item" data-nav="albums"><span class="qn-ico qn-orange">▣</span><span class="qn-label">专辑</span></div>
+          <div class="qn-item" data-nav="liked"><span class="qn-ico qn-pink">♥</span><span class="qn-label">我喜欢</span></div>
+          <div class="qn-item" data-nav="recent"><span class="qn-ico qn-green">◷</span><span class="qn-label">最近播放</span></div>
+        </div>
+
+        <!-- 推荐歌单 -->
+        <div class="cat-section" id="catSection">
+          <div class="cat-head"><span class="cat-title">推荐歌单</span><span class="cat-more" data-nav="artists">查看更多 ›</span></div>
+          <div class="cat-grid" id="catGrid"></div>
+        </div>
+
+        <!-- 巅峰榜 -->
+        <div class="rank-section" id="rankSection">
+          <div class="cat-head"><span class="cat-title">巅峰榜 · 排行榜</span><span class="cat-sub">根据你的曲库实时生成</span></div>
+          <div class="rank-grid" id="rankGrid"></div>
+        </div>
+      </section>
+
+      <!-- 歌曲列表页（歌手/专辑/歌曲标签都用） -->
+      <section class="songs-view" id="songsView" style="display:none">
+        <div class="list-head">
+          <div class="list-head-left">
+            <span class="lh-title" id="viewTitle">本地音乐</span>
+            <span class="lh-sub" id="viewSub">所有导入的歌曲</span>
+          </div>
+          <div class="head-tools">
+            <button class="tool-btn" id="btnShuffleAll" title="随机播放全部">⤨ 随机播放</button>
+          </div>
+        </div>
+        <div class="table-head">
+          <div class="col col-idx">#</div>
+          <div class="col col-title">歌曲</div>
+          <div class="col col-artist">歌手</div>
+          <div class="col col-album">专辑</div>
+          <div class="col col-time">时长</div>
+          <div class="col col-like">♥</div>
+        </div>
+        <div class="song-list" id="songList">
+          <div class="empty" id="emptyState">
+            <div class="empty-icon">♫</div>
+            <div class="empty-title">还没有歌曲</div>
+            <div class="empty-sub">点击左下角「导入歌曲」，或直接把文件拖进来</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 歌手墙 -->
+      <section class="artists-view" id="artistsView" style="display:none">
+        <div class="list-head">
+          <div class="list-head-left"><span class="lh-title">全部歌手</span><span class="lh-sub" id="artistsSub">按你的曲库自动整理</span></div>
+        </div>
+        <div class="artist-wall" id="artistWall"></div>
+      </section>
+
+      <!-- 专辑墙 -->
+      <section class="albums-view" id="albumsView" style="display:none">
+        <div class="list-head">
+          <div class="list-head-left"><span class="lh-title">全部专辑</span><span class="lh-sub" id="albumsSub">按你的曲库自动整理</span></div>
+        </div>
+        <div class="album-wall" id="albumWall"></div>
+      </section>
+
+      <!-- 排行榜页 -->
+      <section class="rank-view" id="rankView" style="display:none">
+        <div class="list-head">
+          <div class="list-head-left"><span class="lh-title">巅峰榜</span><span class="lh-sub">根据你的曲库实时生成 · 点歌即播</span></div>
+        </div>
+        <div class="rank-page-grid" id="rankPageGrid"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- 底部播放栏（酷狗式紧凑） -->
+<div class="playerbar">
+  <div class="pb-song">
+    <div class="pb-cover" id="pbCover"><span>♫</span></div>
+    <div class="pb-meta">
+      <div class="pb-title" id="pbTitle">音乐播放器</div>
+      <div class="pb-artist" id="pbArtist">—</div>
+    </div>
+    <button class="pb-like" id="pbLike" title="喜欢">♡</button>
+  </div>
+
+  <div class="pb-center">
+    <div class="pb-controls">
+      <button class="ctrl-mode" id="btnMode" title="播放模式">⟳ <span id="modeLabel">列表循环</span></button>
+      <button class="ctrl" id="btnPrev" title="上一首">⏮</button>
+      <button class="ctrl play" id="btnPlay" title="播放/暂停">▶</button>
+      <button class="ctrl" id="btnNext" title="下一首">⏭</button>
+    </div>
+    <div class="pb-progress">
+      <span class="time" id="timeCur">00:00</span>
+      <input type="range" id="seek" min="0" max="100" value="0" step="0.1">
+      <span class="time" id="timeDur">00:00</span>
+    </div>
+  </div>
+
+  <div class="pb-right">
+    <button class="ctrl-mode" id="btnLyric" title="桌面歌词">词</button>
+    <button class="ctrl-mode eq-btn" id="btnEq" title="音效均衡器">音效</button>
+    <button class="vol-icon" id="btnMute">🔊</button>
+    <input type="range" id="volume" min="0" max="100" value="80">
+  </div>
+</div>
+
+<!-- 音效均衡器面板 -->
+<div class="eq-panel" id="eqPanel">
+  <div class="eq-head">
+    <div class="eq-title"><span>≋</span> 音效调音台 <em>EQUALIZER</em></div>
+    <button class="eq-close" id="eqClose" title="关闭">✕</button>
+  </div>
+  <div class="eq-presets" id="eqPresets"></div>
+  <div class="eq-bands" id="eqBands"></div>
+  <div class="eq-foot">
+    <button class="eq-toggle" id="eqToggle">○ 音效关闭</button>
+    <span class="eq-hint">拖动滑块调节 · ±12 dB</span>
+  </div>
+</div>
+
+<audio id="audio"></audio>
+<div class="toast" id="toast"></div>
+
+<script src="renderer.js"></script>
+</body>
+</html>

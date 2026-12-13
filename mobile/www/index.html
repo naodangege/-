@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>音乐播放器</title>
+<!-- 首帧底色：样式表由脚本动态注入，这里先给出背景色，避免启动瞬间白屏 -->
+<style>html,body{margin:0;background:#dff0f6;}</style>
+<link rel="stylesheet" href="styles.css">
+<script>
+// ===== App 内更新机制（自动检测 + 一键更新 + 原生更新提醒）=====
+// 启动时先加载本地（秒开/离线可用），后台检测新版：
+//   1) 前端新版 → 弹窗「发现新版本，立即更新？」→ 确认后下载缓存并自动 reload 立即生效
+//   2) 原生版本更新 → 弹窗「本次更新需重新下载安装包」并给下载链接
+(function () {
+  var ONLINE_BASE = 'https://music-player-web-66615.app.workbuddy.host/';
+  var SC = 'ZI3W5BXDRN';
+  var VER_KEY = 'mp_front_ver';
+  function onlineUrl(p, ver) { return ONLINE_BASE + p + '?sharecode=' + SC + '&v=' + (ver || Date.now()); }
+
+  // ===== 本地版本号（每次发 APK 时手动 +1，与线上 version.js 对比）=====
+  var LOCAL_FRONT_VER = 13;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
+  var LOCAL_NATIVE_VER = '3.10'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
+  window.__APP_VER = LOCAL_NATIVE_VER;
+  window.__APP_FRONT_VER = LOCAL_FRONT_VER;
+
+  var fs = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem)
+    ? window.Capacitor.Plugins.Filesystem : null;
+
+  function loadJs(src, cb) {
+    var s = document.createElement('script');
+    s.src = src;
+    if (cb) { s.onload = cb; s.onerror = cb; }
+    document.head.appendChild(s);
+  }
+  // 从 Filesystem 读缓存文件转成 blob URL（供 script/link 加载）
+  function cachedUrl(name) {
+    return fs.readFile({ path: 'update/' + name, directory: 'DATA' }).then(function (res) {
+      var bin = atob(res.data);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var type = name.indexOf('.css') >= 0 ? 'text/css' : 'application/javascript';
+      return URL.createObjectURL(new Blob([bytes], { type: type }));
+    }).catch(function () { return null; });
+  }
+
+  // 启动：优先用缓存的更新版，否则用打包的本地版（保证秒开、离线可用）
+  // 关键：缓存里有版本号，缓存版本低于本次安装包自带版本时直接丢掉，避免旧界面盖住新版
+  function useLocal() {
+    loadJs('renderer.js');
+  }
+  function boot() {
+    if (!fs) { useLocal(); return; }
+    fs.readFile({ path: 'update/frontver', directory: 'DATA' }).then(function (res) {
+      var cachedVer = parseInt(atob(res.data), 10) || 0;
+      if (cachedVer < LOCAL_FRONT_VER) {
+        ['renderer.js', 'styles.css', 'frontver'].forEach(function (n) {
+          fs.deleteFile({ path: 'update/' + n, directory: 'DATA' }).catch(function () {});
+        });
+        useLocal();
+        return;
+      }
+      cachedUrl('styles.css').then(function (u) {
+        var css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = u || 'styles.css';
+        document.head.appendChild(css);
+      });
+      cachedUrl('renderer.js').then(function (u) { loadJs(u || 'renderer.js'); });
+    }).catch(function () { useLocal(); });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+
+  // 简易弹窗（样式内联，避免依赖尚未加载的 styles.css）
+  function showDialog(opts) {
+    var mask = document.createElement('div');
+    mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;';
+    var card = document.createElement('div');
+    card.style.cssText = 'background:#fff;border-radius:16px;padding:24px 20px;max-width:320px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;';
+    var title = document.createElement('div');
+    title.textContent = opts.title || '提示';
+    title.style.cssText = 'font-size:17px;font-weight:700;color:#25303c;margin-bottom:10px;';
+    var body = document.createElement('div');
+    body.innerHTML = opts.body || '';
+    body.style.cssText = 'font-size:14px;color:#55657a;line-height:1.6;margin-bottom:18px;';
+    var btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:10px;';
+    function mkBtn(text, primary, onClick) {
+      var b = document.createElement('button');
+      b.textContent = text;
+      b.style.cssText = 'flex:1;padding:11px 0;border:none;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;' +
+        (primary ? 'background:linear-gradient(135deg,#5cc4e0,#2fa9c9);color:#fff;' : 'background:#eef2f6;color:#55657a;');
+      b.onclick = function () { try { document.body.removeChild(mask); } catch (e) {} onClick && onClick(); };
+      return b;
+    }
+    if (opts.confirmText) btnRow.appendChild(mkBtn(opts.confirmText, true, opts.onConfirm));
+    if (opts.cancelText) btnRow.appendChild(mkBtn(opts.cancelText, false, opts.onCancel || function () {}));
+    card.appendChild(title); card.appendChild(body); card.appendChild(btnRow);
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+  }
+
+  // 下载并缓存线上前端资源，成功后回调（顺带记下这次缓存的版本号）
+  function downloadFront(name, cb) {
+    var x = new XMLHttpRequest();
+    x.open('GET', onlineUrl(name), true);
+    x.onload = function () {
+      if (x.status === 200 && x.responseText) {
+        try {
+          var b64 = btoa(unescape(encodeURIComponent(x.responseText)));
+          var targetVer = (typeof window.__WEB_FRONT_VER__ !== 'undefined' && window.__WEB_FRONT_VER__) || LOCAL_FRONT_VER;
+          fs.writeFile({ path: 'update/' + name, data: b64, directory: 'DATA' })
+            .then(function () {
+              return fs.writeFile({ path: 'update/frontver', data: btoa(String(targetVer)), directory: 'DATA' });
+            })
+            .then(function () { cb(true); }).catch(function () { cb(false); });
+        } catch (e) { cb(false); }
+      } else { cb(false); }
+    };
+    x.onerror = function () { cb(false); };
+    x.send();
+  }
+
+  // 版本号比较（前端用数字，原生用字符串）
+  function compareVer(a, b) {
+    var pa = String(a).split('.'), pb = String(b).split('.');
+    var n = Math.max(pa.length, pb.length);
+    for (var i = 0; i < n; i++) {
+      var x = parseInt(pa[i] || '0', 10), y = parseInt(pb[i] || '0', 10);
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  // APP 内下载并安装新版本 APK
+  function doAppUpdate(apkUrl, ver) {
+    var AU = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
+    if (!AU || !AU.downloadAndInstall) {
+      // 插件不可用（老版本 APP）：退回浏览器下载
+      if (apkUrl) { try { window.open(apkUrl, '_system'); } catch (e) { window.open(apkUrl, '_blank'); } }
+      return;
+    }
+    // 进度弹窗（不可关闭）
+    var mask = document.createElement('div');
+    mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;';
+    var card = document.createElement('div');
+    card.style.cssText = 'background:#fff;border-radius:16px;padding:26px 22px;max-width:300px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.3);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;';
+    card.innerHTML = '<div style="font-size:16px;font-weight:700;color:#25303c;margin-bottom:6px;">正在下载新版 v' + (ver || '') + '</div>' +
+      '<div style="font-size:12px;color:#8794a3;margin-bottom:16px;">下载完成后会自动弹出安装界面</div>' +
+      '<div style="height:8px;background:#eef2f6;border-radius:8px;overflow:hidden;"><div id="upProg" style="height:100%;width:0%;background:linear-gradient(90deg,#5cc4e0,#2fa9c9);transition:width .2s;"></div></div>' +
+      '<div id="upPct" style="font-size:13px;color:#55657a;margin-top:10px;">准备中…</div>';
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+    var prog = card.querySelector('#upProg'), pct = card.querySelector('#upPct');
+
+    // 监听下载进度
+    try {
+      window.Capacitor.PluginListenerHandle = window.Capacitor.PluginListenerHandle || {};
+      if (AU.addListener) {
+        AU.addListener('downloadProgress', function (data) {
+          var p = Math.round(data.percent || 0);
+          if (prog) prog.style.width = p + '%';
+          if (pct) pct.textContent = '已下载 ' + p + '%';
+        });
+      }
+    } catch (e) {}
+
+    // 调原生下载+安装
+    AU.downloadAndInstall({ url: apkUrl }).then(function (r) {
+      if (r && r.ok) {
+        if (pct) pct.textContent = '下载完成，正在打开安装界面…';
+        setTimeout(function () { try { document.body.removeChild(mask); } catch (e) {} }, 1500);
+      } else {
+        try { document.body.removeChild(mask); } catch (e) {}
+        showDialog({ title: '更新失败', body: escHtml((r && r.error) || '下载失败，请稍后重试'), confirmText: '知道了' });
+      }
+    }).catch(function (e) {
+      try { document.body.removeChild(mask); } catch (e2) {}
+      showDialog({ title: '更新失败', body: '下载出错，请检查网络后重试', confirmText: '知道了' });
+    });
+  }
+  function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  // 检查更新（后台异步执行）
+  function checkUpdate() {
+    var v = document.createElement('script');
+    v.src = onlineUrl('version.js');
+    v.onload = function () {
+      var remoteFront = (typeof window.__WEB_FRONT_VER__ !== 'undefined') ? window.__WEB_FRONT_VER__ : null;
+      var remoteNative = (typeof window.__WEB_NATIVE_VER__ !== 'undefined') ? window.__WEB_NATIVE_VER__ : null;
+      var apkUrl = (typeof window.__WEB_APK_URL__ !== 'undefined') ? window.__WEB_APK_URL__ : '';
+
+      // 1) 先判断原生版本：本地原生 < 线上原生 → APP 内直接下载安装
+      if (remoteNative && compareVer(remoteNative, LOCAL_NATIVE_VER) > 0) {
+        showDialog({
+          title: '发现新版本',
+          body: '当前版本 ' + LOCAL_NATIVE_VER + ' → 新版 ' + remoteNative + '<br>可直接在 App 内下载并安装，无需手动找安装包。',
+          confirmText: '立即更新',
+          cancelText: '稍后再说',
+          onConfirm: function () { doAppUpdate(apkUrl, remoteNative); }
+        });
+        return; // 原生更新优先，不重复弹前端更新
+      }
+
+      // 2) 前端版本更新：有新版 → 弹窗确认 → 下载缓存 → reload 立即生效
+      if (remoteFront != null && remoteFront > LOCAL_FRONT_VER && fs) {
+        showDialog({
+          title: '发现新版本',
+          body: '检测到界面更新（v' + LOCAL_FRONT_VER + ' → v' + remoteFront + '），是否立即更新？<br><br>更新后界面会自动刷新，无需重新安装。',
+          confirmText: '立即更新',
+          cancelText: '稍后再说',
+          onConfirm: function () {
+            var done = 0, need = 2;
+            function allDone() { if (++done >= need) { location.reload(); } }
+            ['renderer.js', 'styles.css'].forEach(function (name) {
+              downloadFront(name, function (ok) { allDone(); });
+            });
+          }
+        });
+      }
+    };
+    document.head.appendChild(v);
+  }
+
+  // 页面加载完成后，延迟几秒再后台检查（不打扰首屏）
+  window.addEventListener('load', function () { setTimeout(checkUpdate, 1500); });
+
+  // 暴露手动检查接口（供 renderer.js 的「检查更新」按钮调用）
+  window.__checkUpdate = checkUpdate;
+})();
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+</head>
+<body>
+
+<!-- 顶部品牌栏 -->
+<div class="topbar">
+  <div class="topbar-logo">K</div>
+  <div class="topbar-title">音乐播放器</div>
+  <div class="topbar-search" id="searchWrap">
+    <span>⌕</span><input type="text" id="searchInput" placeholder="搜索歌曲 / 歌手">
+  </div>
+</div>
+
+<!-- 主内容 -->
+<div class="content" id="content">
+
+  <!-- 推荐页 -->
+  <section class="view active" id="homeView">
+    <div class="hero">
+      <div class="hero-track" id="heroTrack"></div>
+      <div class="hero-dots" id="heroDots"></div>
+    </div>
+    <div class="cats" id="cats">
+      <div class="cat" data-nav="songsView"><span class="cat-ic" style="background:#3fd0b6">歌</span><span>歌曲</span></div>
+      <div class="cat" data-nav="songsView" data-artist="1"><span class="cat-ic" style="background:#7cc4ff">人</span><span>歌手</span></div>
+      <div class="cat" data-nav="songsView"><span class="cat-ic" style="background:#ff8aa8">♥</span><span>我喜欢</span></div>
+      <div class="cat" data-nav="songsView"><span class="cat-ic" style="background:#2fa9c9">钟</span><span>最近</span></div>
+    </div>
+    <div class="section-title">推荐歌单</div>
+    <div class="playlist-grid" id="playlistGrid"></div>
+    <div class="section-title">全部歌曲 <span class="count" id="homeCount"></span></div>
+    <div class="song-list" id="homeSongList"></div>
+  </section>
+
+  <!-- 歌曲页 -->
+  <section class="view" id="songsView">
+    <div class="list-toolbar">
+      <button class="btn primary" id="btnImport">＋ 导入音乐</button>
+      <button class="btn" id="btnDownloadUrl">⬇ 链接下载</button>
+    </div>
+    <div class="artist-chip" id="artistChip" style="display:none"></div>
+    <div class="song-list" id="songList"></div>
+  </section>
+
+  <!-- 播放页 -->
+  <section class="view" id="playView">
+    <div class="now-cover" id="nowCover"><span>♫</span></div>
+    <div class="now-info">
+      <div class="now-title" id="nowTitle">音乐播放器</div>
+      <div class="now-artist" id="nowArtist">等待导入音乐</div>
+    </div>
+    <div class="now-progress">
+      <span class="time" id="timeCur">00:00</span>
+      <input type="range" id="seek" min="0" max="100" value="0" step="0.1">
+      <span class="time" id="timeDur">00:00</span>
+    </div>
+    <div class="lyric-tune" id="lyricTune">
+      <span class="lt-btn" id="ltMinus">歌词提前</span>
+      <span class="lt-val" id="ltVal">已同步</span>
+      <span class="lt-btn" id="ltPlus">歌词延后</span>
+    </div>
+    <div class="now-lyrics" id="nowLyrics">
+      <div class="lyric-hint">♪ 播放歌曲后显示歌词 ♪</div>
+    </div>
+  </section>
+
+  <!-- 设置页 -->
+  <section class="view" id="settingsView">
+    <div class="set-group">
+      <div class="set-group-title">歌词</div>
+      <div class="set-item" id="setLrcClear">
+        <div class="set-main">
+          <div class="set-name">清除歌词缓存</div>
+          <div class="set-sub">歌词对不上、显示错乱时点这里重新识别</div>
+        </div>
+        <span class="set-arrow">›</span>
+      </div>
+      <div class="set-tip">播放页点任意一句歌词，可把这一句对到当前播放位置（片头较长的视频用这个方法最快）。</div>
+    </div>
+
+    <div class="set-group">
+      <div class="set-group-title">应用</div>
+      <div class="set-item" id="setUpdate">
+        <div class="set-main">
+          <div class="set-name">检查更新</div>
+          <div class="set-sub">当前版本 <span id="setVer">—</span></div>
+        </div>
+        <span class="set-arrow">›</span>
+      </div>
+      <div class="set-item" id="setSuggest">
+        <div class="set-main">
+          <div class="set-name">意见反馈</div>
+          <div class="set-sub">提交问题，所有人可见</div>
+        </div>
+        <span class="set-arrow">›</span>
+      </div>
+    </div>
+
+    <div class="set-group">
+      <div class="set-group-title">关于</div>
+      <div class="set-item static">
+        <div class="set-main">
+          <div class="set-name">下载目录</div>
+          <div class="set-sub">手机存储 / Music / 音乐播放器</div>
+        </div>
+      </div>
+      <div class="set-item static">
+        <div class="set-main">
+          <div class="set-name">音频转码</div>
+          <div class="set-sub">ffmpeg · 支持 FLAC / MP3</div>
+        </div>
+      </div>
+      <div class="set-item static">
+        <div class="set-main">
+          <div class="set-name">耳机线控</div>
+          <div class="set-sub">单击播放/暂停 · 双击下一首 · 三击上一首</div>
+        </div>
+      </div>
+      <div class="set-footer">音乐播放器 v<span id="setVer2">—</span> · 高骏祺</div>
+    </div>
+  </section>
+</div>
+
+<!-- 迷你播放条（含进度条）：放在底部标签栏上面 -->
+<div class="mini-player" id="miniPlayer">
+  <div class="mini-main">
+    <div class="mini-cover" id="miniCover"><span>♫</span></div>
+    <div class="mini-info">
+      <div class="mini-title" id="miniTitle">音乐播放器</div>
+      <div class="mini-artist" id="miniArtist">—</div>
+    </div>
+    <div class="mini-controls">
+      <button class="mini-btn" id="btnPrev">⏮</button>
+      <button class="mini-btn play" id="btnPlay">▶</button>
+      <button class="mini-btn" id="btnNext">⏭</button>
+    </div>
+  </div>
+  <div class="mini-progress">
+    <span class="time" id="miniTimeCur">00:00</span>
+    <input type="range" id="miniSeek" min="0" max="100" value="0" step="0.1">
+    <span class="time" id="miniTimeDur">00:00</span>
+  </div>
+</div>
+
+<!-- 底部标签栏 -->
+<div class="tabbar">
+  <div class="tabbar-item active" data-view="homeView"><span class="tbi-icon">⌂</span><span>推荐</span></div>
+  <div class="tabbar-item" data-view="songsView"><span class="tbi-icon">♫</span><span>歌曲</span></div>
+  <div class="tabbar-item" data-view="playView"><span class="tbi-icon">▶</span><span>正在播放</span></div>
+  <div class="tabbar-item" data-view="settingsView"><span class="tbi-icon">⚙</span><span>设置</span></div>
+</div>
+
+<!-- 链接下载面板 -->
+<div class="url-panel" id="urlPanel">
+  <div class="url-panel-head">
+    <span class="url-panel-title">链接下载视频 / 音频</span>
+    <span class="url-panel-close" id="urlPanelClose">✕</span>
+  </div>
+  <div class="url-panel-body">
+    <textarea id="urlInput" placeholder="粘贴视频链接（支持 B 站 / 抖音 / 快手 / 小红书 / 微博等）&#10;B 站：https://www.bilibili.com/video/BV1GJ411x7h7&#10;抖音/快手等：直接粘贴分享链接"></textarea>
+    <div class="url-modes">
+      <div class="url-mode active" data-mode="audio">🎵 提取音频</div>
+      <div class="url-mode" data-mode="video">📹 下载视频</div>
+    </div>
+    <div class="url-formats" id="urlFormats">
+      <span class="url-format-label">音频格式：</span>
+      <div class="url-format active" data-format="flac">FLAC（无损，推荐）</div>
+      <div class="url-format" data-format="mp3">MP3（通用）</div>
+    </div>
+    <button class="btn primary block" id="btnStartDownload">开始下载</button>
+    <div class="url-status" id="urlStatus"></div>
+  </div>
+</div>
+<div class="mask" id="urlMask"></div>
+
+<audio id="audio"></audio>
+<div class="toast" id="toast"></div>
+
+</body>
+</html>

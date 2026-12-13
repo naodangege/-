@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>桌面歌词</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; background: transparent; overflow: hidden; }
+body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; user-select: none; }
+#drag { position: absolute; top: 0; left: 0; right: 0; height: 26px; -webkit-app-region: drag; z-index: 5; }
+#tools { position: absolute; top: 2px; right: 8px; display: flex; gap: 4px; -webkit-app-region: no-drag; z-index: 6; opacity: .35; transition: .2s; }
+#stage:hover #tools, #tools:hover, #tools.show { opacity: 1; }
+#tools button { background: rgba(38,58,72,.35); border: 0; color: #fff; width: 20px; height: 20px; border-radius: 4px; font-size: 11px; cursor: pointer; }
+#tools button:hover { background: #2b8cff; }
+#tools button.on { background: #2b8cff; }
+#stage { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 30px 14px; background: rgba(255,255,255,.82); border-radius: 12px; border: 1px solid rgba(35,58,74,.1); box-shadow: 0 8px 30px rgba(30,55,72,.16); backdrop-filter: blur(16px); }
+body.panel-open #stage { justify-content: flex-start; padding-top: 24px; }
+body.panel-open #lyrics { height: 190px; justify-content: center; }
+#track { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; color: #2b8cff; margin-bottom: 10px; letter-spacing: 2px; text-transform: uppercase; }
+#lyrics { width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; -webkit-app-region: no-drag; }
+.line { font-weight: 700; color: rgba(38,58,72,.36); transition: .28s cubic-bezier(.2,.8,.2,1); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 8px; }
+.line.near { color: rgba(38,58,72,.68); }
+.line.active { font-weight: 800; }
+.line.trans { font-weight: 500; padding-top: 0; margin-top: -1px; }
+#hint { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; color: rgba(26,154,166,.7); letter-spacing: 2px; }
+
+/* ===== 设置面板 ===== */
+#panel {
+  position: absolute; top: 30px; right: 10px; z-index: 20;
+  width: 240px; background: #fff; border-radius: 12px;
+  border: 1px solid rgba(35,58,74,.12); box-shadow: 0 12px 40px rgba(30,55,72,.28);
+  padding: 14px 16px; display: none; -webkit-app-region: no-drag;
+}
+#panel.show { display: block; }
+#panel .p-title { font-size: 13px; font-weight: 600; color: #25303c; margin-bottom: 12px; }
+.p-row { margin-bottom: 12px; }
+.p-row label { display: block; font-size: 12px; color: #68788a; margin-bottom: 5px; }
+.p-row label span { float: right; color: #2b8cff; font-weight: 600; }
+input[type=range] { width: 100%; -webkit-appearance: none; height: 4px; border-radius: 2px; background: #e2e9ef; outline: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #2b8cff; cursor: pointer; }
+select { width: 100%; padding: 6px 8px; border: 1px solid #dfe6ec; border-radius: 6px; font-size: 12px; color: #25303c; background: #fff; outline: none; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sw { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: .15s; }
+.sw.on { border-color: #2b8cff; transform: scale(1.12); }
+#colorCustom { width: 22px; height: 22px; border: 1px dashed #b9c5cf; border-radius: 50%; cursor: pointer; padding: 0; background: #fff; overflow: hidden; }
+#colorCustom::-webkit-color-swatch-wrapper { padding: 0; }
+#colorCustom::-webkit-color-swatch { border: none; border-radius: 50%; }
+.chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #68788a; cursor: pointer; }
+.chk input { accent-color: #2b8cff; }
+.p-foot { display: flex; gap: 8px; margin-top: 4px; }
+.p-foot button { flex: 1; padding: 7px 0; border: 0; border-radius: 6px; font-size: 12px; cursor: pointer; }
+#btnReset { background: #eef3f7; color: #55657a; }
+#btnReset:hover { background: #e2e9ef; }
+#btnDone { background: #2b8cff; color: #fff; }
+#btnDone:hover { background: #1a6fe0; }
+</style>
+</head>
+<body>
+<div id="drag"></div>
+<div id="tools">
+  <button id="btnTop" title="置顶">◎</button>
+  <button id="btnSet" title="歌词设置">⚙</button>
+  <button id="btnClose" title="关闭">✕</button>
+</div>
+<div id="stage">
+  <div id="track">音乐播放器 · 桌面歌词</div>
+  <div id="lyrics"><div id="hint">♪ 播放歌曲后显示歌词 ♪</div></div>
+</div>
+
+<div id="panel">
+  <div class="p-title">桌面歌词设置</div>
+
+  <div class="p-row">
+    <label>字体大小 <span id="vSize">21</span></label>
+    <input type="range" id="rSize" min="14" max="40" step="1">
+  </div>
+
+  <div class="p-row">
+    <label>字体样式</label>
+    <select id="sFont">
+      <option value="Microsoft YaHei">微软雅黑</option>
+      <option value="SimHei">黑体</option>
+      <option value="SimSun">宋体</option>
+      <option value="KaiTi">楷体</option>
+      <option value="FangSong">仿宋</option>
+    </select>
+  </div>
+
+  <div class="p-row">
+    <label>歌词颜色</label>
+    <div class="swatches" id="swatches">
+      <div class="sw" data-c="#ffffff" title="经典白" style="background:#ffffff;border-color:#ccc"></div>
+      <div class="sw" data-c="#2b8cff" title="海洋蓝" style="background:#2b8cff"></div>
+      <div class="sw" data-c="#ff4d4f" title="火焰红" style="background:#ff4d4f"></div>
+      <div class="sw" data-c="#333333" title="酷炫黑" style="background:#333333"></div>
+      <div class="sw" data-c="#ffa200" title="秋色黄" style="background:#ffa200"></div>
+      <div class="sw" data-c="#b37feb" title="浪漫紫" style="background:#b37feb"></div>
+      <div class="sw" data-c="#52c41a" title="自然绿" style="background:#52c41a"></div>
+      <input type="color" id="colorCustom" title="自定义颜色">
+    </div>
+  </div>
+
+  <div class="p-row">
+    <label>透明度 <span id="vOp">100</span>%</label>
+    <input type="range" id="rOp" min="20" max="100" step="1">
+  </div>
+
+  <div class="p-row" style="display:flex;gap:16px;">
+    <label class="chk"><input type="checkbox" id="cBold" checked> 加粗</label>
+    <label class="chk"><input type="checkbox" id="cOutline"> 描边</label>
+  </div>
+
+  <div class="p-foot">
+    <button id="btnReset">恢复默认</button>
+    <button id="btnDone">完成</button>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const lyricsEl = $('#lyrics');
+let lines = [], curIdx = -2, playing = false;
+
+// ===== 外观设置（默认值） =====
+const DEFAULTS = { size: 21, font: 'Microsoft YaHei', color: '#1a6fe0', opacity: 100, bold: true, outline: false };
+let cfg = { ...DEFAULTS };
+
+// 应用设置到歌词样式
+function applyStyle() {
+  const base = cfg.size;
+  const op = cfg.opacity / 100;
+  // 用 CSS 变量把颜色/字号/透明度/字重/描边传给歌词行
+  const st = document.createElement('style');
+  st.id = 'dyn-style';
+  document.querySelector('#dyn-style')?.remove();
+  st.textContent = `
+    .line { font-size: ${base}px; font-family: "${cfg.font}", sans-serif; font-weight: ${cfg.bold ? 700 : 400}; }
+    .line.near { font-size: ${Math.round(base * 0.92)}px; }
+    .line.active { font-size: ${Math.round(base * 1.15)}px; font-weight: ${cfg.bold ? 800 : 500}; }
+    .line.trans { font-size: ${Math.round(base * 0.72)}px; font-weight: ${cfg.bold ? 500 : 400}; }
+    .line.trans.active { font-size: ${Math.round(base * 0.85)}px; }
+    ${cfg.outline ? `.line { text-shadow: 0 0 1px ${cfg.color}, 0 0 2px ${cfg.color}, 0 1px 2px rgba(0,0,0,.5); }` : `.line { text-shadow: none; }`}
+  `;
+  document.head.appendChild(st);
+  // 颜色单独走运行时变量（不同层级深浅不同）
+  const c = cfg.color;
+  render(); // 重绘以应用字号
+  // 用 JS 覆盖颜色（active/near/普通 深浅渐变）
+  applyColor(c, op);
+}
+function applyColor(c, op) {
+  const hexToRgba = (hex, a) => {
+    const h = hex.replace('#','');
+    const r = parseInt(h.slice(0,2),16), g = parseInt(h.slice(2,4),16), b = parseInt(h.slice(4,6),16);
+    return `rgba(${r},${g},${b},${a})`;
+  };
+  lyricsEl.querySelectorAll('.line').forEach(el => {
+    if (el.classList.contains('active')) el.style.color = hexToRgba(c, op);
+    else if (el.classList.contains('near')) el.style.color = hexToRgba(c, op * 0.62);
+    else el.style.color = hexToRgba(c, op * 0.32);
+  });
+}
+function persist() { MP && MP.saveLyricSettings(cfg); }
+
+// 载入保存的设置
+function loadCfg() {
+  if (!MP || !MP.loadLyricSettings) return;
+  MP.loadLyricSettings().then(saved => {
+    if (saved && typeof saved === 'object') cfg = { ...DEFAULTS, ...saved };
+    syncPanel(); applyStyle();
+  }).catch(() => {});
+}
+
+// 面板控件与 cfg 同步
+function syncPanel() {
+  $('#rSize').value = cfg.size; $('#vSize').textContent = cfg.size;
+  $('#sFont').value = cfg.font;
+  $('#rOp').value = cfg.opacity; $('#vOp').textContent = cfg.opacity;
+  $('#cBold').checked = cfg.bold;
+  $('#cOutline').checked = cfg.outline;
+  $('#colorCustom').value = /^#[0-9a-fA-F]{6}$/.test(cfg.color) ? cfg.color : '#1a6fe0';
+  markSwatch(cfg.color);
+}
+function markSwatch(c) {
+  document.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', s.dataset.c.toLowerCase() === c.toLowerCase()));
+}
+
+// ===== 歌词渲染 =====
+function render() {
+  if (!lines.length) {
+    lyricsEl.innerHTML = '<div id="hint">♪ 此歌曲未找到歌词 ♪</div>';
+    return;
+  }
+  const start = Math.max(0, Math.min(curIdx - 2, lines.length - 5));
+  let html = '';
+  for (let i = start; i < Math.min(lines.length, start + 5); i++) {
+    const cls = i === curIdx ? 'active' : (Math.abs(i - curIdx) === 1 ? 'near' : '');
+    const obj = lines[i];
+    const text = (obj && typeof obj === 'object') ? obj.text : obj;
+    const isTrans = (obj && typeof obj === 'object') ? obj.isTrans : false;
+    const cls2 = cls + (isTrans ? ' trans' : '');
+    html += `<div class="line ${cls2}">${esc(text)}</div>`;
+  }
+  lyricsEl.innerHTML = html;
+  const active = lyricsEl.querySelector('.active');
+  if (active) {
+    const box = lyricsEl.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    lyricsEl.scrollTop += (a.top - box.top) - (box.height / 2 - a.height / 2);
+  }
+  // 重绘后按当前颜色/透明度补色
+  applyColor(cfg.color, cfg.opacity / 100);
+}
+function esc(s) { return String(s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+// ===== IPC 事件 =====
+window.MP && MP.onLyricLoad(raw => {
+  lines = []; curIdx = -2;
+  if (!raw) { render(); return; }
+  if (raw && typeof raw === 'object' && Array.isArray(raw.lines)) {
+    lines = raw.lines; render(); return;
+  }
+  const text = (typeof raw === 'string') ? raw : (raw.text || '');
+  const re = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  text.split(/\r?\n/).forEach(line => {
+    let m, times = []; re.lastIndex = 0;
+    while ((m = re.exec(line)) !== null) {
+      let frac = m[3] ? parseFloat('0.' + m[3]) : 0;
+      times.push(+m[1] * 60 + +m[2] + frac);
+    }
+    const content = line.replace(re, '').trim();
+    if (!content) return;
+    times.forEach(t => lines.push({ t, text: content }));
+  });
+  lines.sort((a,b) => a.t - b.t);
+  render();
+});
+
+window.MP && MP.onLyricProgress(d => {
+  if (typeof d.index === 'number' && d.index !== curIdx) { curIdx = d.index; render(); }
+});
+
+window.MP && MP.onLyricState(d => {
+  if (d.title) $('#track').textContent = `${d.title} — ${d.artist || ''}`;
+  if (typeof d.playing === 'boolean') playing = d.playing;
+});
+
+// ===== 控制 =====
+$('#btnClose').onclick = () => MP.closeLyric();
+let onTop = true;
+$('#btnTop').onclick = () => {
+  onTop = !onTop;
+  MP.setOnTop(onTop);
+  $('#btnTop').classList.toggle('on', onTop);
+};
+$('#btnTop').classList.add('on');
+
+// 设置面板开关
+function setPanel(open) {
+  const p = $('#panel');
+  p.classList.toggle('show', open);
+  $('#btnSet').classList.toggle('on', open);
+  document.body.classList.toggle('panel-open', open);
+  if (MP && MP.resizeLyric) MP.resizeLyric(open);
+  if (open) syncPanel();
+}
+$('#btnSet').onclick = () => { const open = !$('#panel').classList.contains('show'); setPanel(open); };
+$('#btnDone').onclick = () => setPanel(false);
+
+// 面板交互
+$('#rSize').addEventListener('input', e => { cfg.size = +e.target.value; $('#vSize').textContent = cfg.size; applyStyle(); });
+$('#sFont').addEventListener('change', e => { cfg.font = e.target.value; applyStyle(); persist(); });
+$('#rOp').addEventListener('input', e => { cfg.opacity = +e.target.value; $('#vOp').textContent = cfg.opacity; applyStyle(); });
+$('#rOp').addEventListener('change', () => persist());
+$('#rSize').addEventListener('change', () => persist());
+$('#cBold').addEventListener('change', e => { cfg.bold = e.target.checked; applyStyle(); persist(); });
+$('#cOutline').addEventListener('change', e => { cfg.outline = e.target.checked; applyStyle(); persist(); });
+
+document.querySelectorAll('.sw').forEach(s => s.addEventListener('click', () => {
+  cfg.color = s.dataset.c; markSwatch(cfg.color); applyStyle(); persist();
+}));
+$('#colorCustom').addEventListener('input', e => {
+  cfg.color = e.target.value; markSwatch(cfg.color); applyStyle(); persist();
+});
+
+$('#btnReset').onclick = () => {
+  cfg = { ...DEFAULTS }; syncPanel(); applyStyle(); persist();
+};
+
+// 初始化
+loadCfg();
+</script>
+</body>
+</html>
