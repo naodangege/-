@@ -65,3 +65,17 @@ mobile/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 ## 参与
 
 欢迎提 Issue、修 bug、加功能、改文案。请看 `CONTRIBUTING.md`。
+
+## 网页版在线提取（免安装）
+
+`web-extractor/` 是一个 Python Flask 单端口服务，浏览器打开即可按链接提取音频（MP3 / FLAC / M4A）或下载视频，无需安装 App。
+
+```bash
+cd web-extractor
+pip install -r requirements.txt
+python server.py          # 默认监听 3000，可用 PORT 环境变量覆盖
+```
+
+后端用 yt-dlp + imageio-ffmpeg 自带的 ffmpeg；文件临时生成，2 小时后自动清理。
+
+> 说明：B 站对云端服务器 IP 有 HTTP 412 风控，网页版对 B 站链接会提示改用 App（App 走用户手机网络不受限）；其他主流视频网站可用。
