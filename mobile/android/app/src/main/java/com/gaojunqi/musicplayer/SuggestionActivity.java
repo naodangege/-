@@ -19,7 +19,7 @@ import android.widget.TextView;
  */
 public class SuggestionActivity extends Activity {
 
-    public static final String SUGGEST_URL = "https://w-rtx1gfnk.24hw.cn/XXYRc1ffXjzJ";
+    public static final String SUGGEST_URL = "https://w-rtx1gfnk.24hw.cn/URtqMKLnUrZa#feedback";
 
     private WebView web;
 

@@ -32,7 +32,7 @@ npm install
 npm start
 ```
 
-打包：`npm run build`（使用 electron-builder）。
+打包：`npm run dist`（使用 electron-builder）。
 
 ### 安卓端
 
@@ -55,7 +55,7 @@ mobile/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 
 ## 版本
 
-- 安卓：3.10（versionCode 29）
+- 安卓：3.11（versionCode 30）
 - 电脑端：1.2.0
 
 ## 许可证

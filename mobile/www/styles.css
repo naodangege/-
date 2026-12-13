@@ -86,7 +86,6 @@ button, input, textarea { font-family: inherit; outline: none; }
 .pl-card .pl-name { font-size: 13px; padding: 8px 8px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-card .pl-count { font-size: 11px; color: var(--faint); padding: 0 8px 10px; }
 
-/* ===== 排行榜页 ===== */
 
 /* ===== 歌曲页 ===== */
 #songsView { padding: 12px 0 0; }

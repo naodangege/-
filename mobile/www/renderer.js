@@ -334,7 +334,16 @@ function deleteTrack(i) {
     try { audio.pause(); } catch (e) {}
     current = -1;
     if (tracks.length) { playIndex(Math.min(i, tracks.length - 1)); }
-    else { $('#nowTitle').textContent = '音乐播放器'; $('#nowArtist').textContent = '等待导入音乐'; updateLyric([]); }
+    else {
+      $('#nowTitle').textContent = '音乐播放器';
+      $('#nowArtist').textContent = '等待导入音乐';
+      // 删空歌单时把歌词和原生媒体会话一起清干净，避免留下上一首的歌词
+      lrcLines = [];
+      lastLrcIdx = -2;
+      const box = $('#nowLyrics');
+      if (box) box.innerHTML = '<div class="lyric-hint">♪ 播放歌曲后显示歌词 ♪</div>';
+      syncNativeMedia();
+    }
   } else if (current > i) {
     current--;
   }
@@ -892,7 +901,7 @@ function openSuggestion() {
     AU.openSuggest().catch(() => toast('打开失败，请稍后重试'));
   } else {
     // 网页端/老版本：直接新窗口打开
-    window.open('https://w-rtx1gfnk.24hw.cn/XXYRc1ffXjzJ', '_blank');
+    window.open('https://w-rtx1gfnk.24hw.cn/URtqMKLnUrZa#feedback', '_blank');
   }
 }
 

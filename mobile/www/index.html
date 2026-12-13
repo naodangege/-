@@ -19,8 +19,8 @@
   function onlineUrl(p, ver) { return ONLINE_BASE + p + '?sharecode=' + SC + '&v=' + (ver || Date.now()); }
 
   // ===== 本地版本号（每次发 APK 时手动 +1，与线上 version.js 对比）=====
-  var LOCAL_FRONT_VER = 13;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
-  var LOCAL_NATIVE_VER = '3.10'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
+  var LOCAL_FRONT_VER = 14;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
+  var LOCAL_NATIVE_VER = '3.11'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
   window.__APP_VER = LOCAL_NATIVE_VER;
   window.__APP_FRONT_VER = LOCAL_FRONT_VER;
 
