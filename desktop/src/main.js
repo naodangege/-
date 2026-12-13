@@ -260,6 +260,15 @@ ipcMain.handle('reveal-file', (e, p) => {
   return false;
 });
 
+// 用系统默认浏览器打开外链（意见反馈 / 官网）
+ipcMain.handle('open-external', (e, url) => {
+  try {
+    if (!/^https?:\/\//i.test(String(url || ''))) return false;
+    require('electron').shell.openExternal(url);
+    return true;
+  } catch (err) { return false; }
+});
+
 ipcMain.handle('load-lyrics', (e, filePath) => {
   return findLrc(filePath);
 });
@@ -528,18 +537,21 @@ function downloadVideo(url, onProgress) {
   });
 }
 
-// 下载并抽取音频（无损 copy，不重编码）
-function downloadAudio(url, onProgress) {
+// 下载并抽取音频：FLAC 无损 / MP3 通用（用户选什么就出什么）
+function downloadAudio(url, audioFormat, onProgress) {
   return new Promise((resolve, reject) => {
     const dir = downloadDir();
-    // 直接抽音频流，容器按源编码：m4a 兜底（AAC/Opus 等 copy 到 m4a 最通用）
+    const fmt = (audioFormat === 'mp3') ? 'mp3' : 'flac';
     const args = [
       '--no-warnings', '--no-playlist', '--no-part',
-      '-x', '--audio-format', 'm4a',
+      '-x', '--audio-format', fmt,
       '--ffmpeg-location', path.dirname(ffmpegPath()),
       '-o', path.join(dir, '%(title)s.%(ext)s'),
-      '--newline', '--no-progress', url
+      '--newline', '--no-progress'
     ];
+    // MP3 固定 320k，保证手表 / 车机都能放
+    if (fmt === 'mp3') args.push('--postprocessor-args', 'ffmpeg:-b:a 320k');
+    args.push(url);
     const child = execFile(ytdlpPath(), args, { timeout: 3600000, maxBuffer: 10 * 1024 * 1024 });
     let lastLine = '';
     child.stdout.on('data', d => { lastLine = String(d).trim(); if (onProgress) onProgress({ type: 'log', text: lastLine }); });
@@ -579,20 +591,21 @@ ipcMain.handle('probe-url', async (e, url) => {
 });
 
 // 下载视频（mode=video）或音频（mode=audio）
-ipcMain.handle('download-url', async (e, url, mode) => {
+ipcMain.handle('download-url', async (e, url, mode, audioFormat) => {
   try {
     if (!url || !/^https?:\/\//i.test(url)) return { ok: false, error: '请输入有效的 http/https 链接' };
     const isAudio = mode === 'audio';
+    const fmt = (audioFormat === 'mp3') ? 'mp3' : 'flac';
     const dir = downloadDir();
     // 先拿标题，确定输出文件名
     const info = await probeUrl(url);
     const title = (info.ok && info.title) ? info.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) : '下载_' + Date.now();
-    const ext = isAudio ? 'm4a' : 'mp4';
+    const ext = isAudio ? fmt : 'mp4';
     let outPath = path.join(dir, title + '.' + ext);
 
     if (isAudio) {
-      // 直接抽音频（yt-dlp -x）
-      await downloadAudio(url);
+      // 按用户选择抽取 FLAC / MP3
+      await downloadAudio(url, fmt);
     } else {
       await downloadVideo(url);
     }
@@ -600,7 +613,7 @@ ipcMain.handle('download-url', async (e, url, mode) => {
     const files = fs.readdirSync(dir).sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs);
     const found = files.find(f => {
       const p = path.join(dir, f);
-      return fs.statSync(p).isFile() && (f.endsWith('.' + ext) || f.endsWith('.m4a') || f.endsWith('.mp4') || f.endsWith('.mkv') || f.endsWith('.webm') || f.endsWith('.opus'));
+      return fs.statSync(p).isFile() && (f.endsWith('.' + ext) || f.endsWith('.flac') || f.endsWith('.mp3') || f.endsWith('.m4a') || f.endsWith('.mp4') || f.endsWith('.mkv') || f.endsWith('.webm') || f.endsWith('.opus'));
     });
     if (!found) return { ok: false, error: '下载完成但未找到输出文件' };
     const finalPath = path.join(dir, found);

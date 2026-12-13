@@ -669,6 +669,7 @@ async function extractFromVideo() {
   }
 }
 // ===== 链接下载视频/音频 =====
+let dlAudioFormat = 'flac'; // 默认无损；用户可在面板里切到 MP3
 async function downloadFromUrl() {
   const input = $('#urlInput');
   const url = (input && input.value || '').trim();
@@ -692,7 +693,7 @@ async function downloadFromUrl() {
   }
   toast(`开始下载${modeText}…`);
 
-  const r = await MP.downloadUrl(url, mode);
+  const r = await MP.downloadUrl(url, mode, dlAudioFormat);
   if (r && r.ok) {
     if (box) box.innerHTML = `<div class="dl-status ok">✅ 下载完成：${esc(r.title || '')}<br><span class="dl-path">${esc(r.path)}</span></div>`;
     toast(`下载完成：${r.title || '文件'}`);
@@ -760,20 +761,35 @@ $('#btnDownloadUrl').onclick = () => {
   if (panel) panel.classList.toggle('show');
   if (panel && panel.classList.contains('show')) $('#urlInput').focus();
 };
-// 链接下载面板：模式切换
+// 链接下载面板：模式切换 + 音频格式选择
 const _dlMode = $('#dlMode');
-if (_dlMode) {
-  _dlMode.onclick = () => {
-    _dlMode.classList.toggle('audio');
-    if (_dlMode.classList.contains('audio')) {
-      _dlMode.textContent = '🎵 音频';
-      _dlMode.title = '直接提取无损音频';
-    } else {
-      _dlMode.textContent = '📹 视频';
-      _dlMode.title = '下载视频';
-    }
-  };
+const _urlFormats = $('#urlFormats');
+function syncDownloadMode() {
+  const audio = !!(_dlMode && _dlMode.classList.contains('audio'));
+  if (_dlMode) {
+    _dlMode.textContent = audio ? '🎵 音频' : '📹 视频';
+    _dlMode.title = audio ? '提取音频（FLAC / MP3 可选）' : '下载视频';
+  }
+  if (_urlFormats) _urlFormats.style.display = audio ? 'flex' : 'none';
 }
+if (_dlMode) {
+  _dlMode.onclick = () => { _dlMode.classList.toggle('audio'); syncDownloadMode(); };
+}
+document.querySelectorAll('.url-format').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.url-format').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    dlAudioFormat = btn.dataset.format || 'flac';
+  };
+});
+syncDownloadMode();
+
+const _btnFeedback = $('#btnFeedback');
+if (_btnFeedback) _btnFeedback.onclick = () => {
+  const url = 'https://w-rtx1gfnk.24hw.cn/URtqMKLnUrZa#feedback';
+  if (MP.openExternal) MP.openExternal(url);
+  else window.open(url);
+};
 const _btnGo = $('#btnDownloadGo');
 if (_btnGo) _btnGo.onclick = downloadFromUrl;
 // 回车触发下载

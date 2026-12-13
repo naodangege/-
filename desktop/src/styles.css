@@ -88,6 +88,10 @@ button, input { font-family: inherit; outline: none; }
 .url-row input::placeholder { color: var(--faint); }
 .url-mode { flex: 1; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); cursor: pointer; font-size: 12px; }
 .url-mode.audio { border-color: var(--blue); color: var(--blue-deep); background: var(--blue-soft); }
+.url-formats { display: flex; align-items: center; gap: 6px; color: var(--sub); }
+.url-format-label { font-size: 11px; white-space: nowrap; }
+.url-format { flex: 1; padding: 6px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); cursor: pointer; font-size: 11px; }
+.url-format.active { border-color: var(--blue); color: var(--blue-deep); background: var(--blue-soft); font-weight: 600; }
 .url-go { flex: 1; padding: 8px; border: 0; border-radius: 6px; background: var(--blue); color: #fff; cursor: pointer; font-size: 12px; font-weight: 600; }
 .url-go:hover { background: var(--blue-deep); }
 .url-result { margin-top: 8px; font-size: 11px; line-height: 1.5; word-break: break-all; }

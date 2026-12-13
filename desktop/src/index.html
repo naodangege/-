@@ -71,6 +71,7 @@
       <button class="import-btn primary" id="btnImportFiles"><span class="ib-plus">＋</span> 导入歌曲</button>
       <button class="import-btn" id="btnExtractVideo" title="从视频无损提取音频"><span class="ib-plus">▶</span> 提取视频音频</button>
       <button class="import-btn" id="btnDownloadUrl" title="粘贴链接下载视频或音频"><span class="ib-plus">⬇</span> 链接下载</button>
+      <button class="import-btn" id="btnFeedback" title="打开官网意见反馈"><span class="ib-plus">💬</span> 意见反馈</button>
     </div>
 
     <!-- 链接下载面板 -->
@@ -82,12 +83,17 @@
         <button class="url-mode video" id="dlMode">📹 视频</button>
         <button class="url-go" id="btnDownloadGo">开始下载</button>
       </div>
+      <div class="url-row url-formats" id="urlFormats" style="display:none">
+        <span class="url-format-label">音频格式</span>
+        <button class="url-format active" data-format="flac">FLAC 无损</button>
+        <button class="url-format" data-format="mp3">MP3 通用</button>
+      </div>
       <div class="url-result" id="urlResult" style="display:none"></div>
     </div>
 
     <div class="side-hud">
       <div class="hud-row"><span>本地曲库</span><b id="hudTracks">0</b></div>
-      <div class="hud-row"><span>引擎</span><b>LOCAL</b></div>
+      <div class="hud-row"><span>引擎</span><b>LOCAL v1.2.0</b></div>
       <div class="hud-row"><span>状态</span><b class="hud-ok">就绪</b></div>
     </div>
   </aside>

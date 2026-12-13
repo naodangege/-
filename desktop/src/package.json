@@ -1,7 +1,7 @@
 {
   "name": "my-music-player",
-  "version": "1.1.0",
-  "description": "本地音乐播放器 - 支持 MP3/FLAC/WAV/M4A/OGG 与桌面歌词",
+  "version": "1.2.0",
+  "description": "本地音乐播放器 - 支持 MP3/FLAC/WAV/M4A/OGG、链接下载 FLAC/MP3、双语歌词与桌面歌词",
   "main": "main.js",
   "scripts": {
     "start": "node launch.js",
@@ -13,7 +13,7 @@
     "appId": "com.local.musicplayer",
     "productName": "音乐播放器",
     "directories": {
-      "output": "dist"
+      "output": "dist-1.2"
     },
     "files": [
       "main.js",
