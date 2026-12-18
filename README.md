@@ -55,7 +55,7 @@ mobile/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 
 ## 版本
 
-- 安卓：3.11（versionCode 30）
+- 安卓：3.12（versionCode 31）
 - 电脑端：1.2.0
 
 ## 许可证

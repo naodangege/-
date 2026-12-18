@@ -7,7 +7,7 @@
     "start": "node launch.js",
     "dist": "electron-builder --win"
   },
-  "author": "高骏祺",
+  "author": "孬蛋哥哥",
   "license": "MIT",
   "build": {
     "appId": "com.local.musicplayer",

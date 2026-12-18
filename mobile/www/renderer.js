@@ -8,6 +8,20 @@ let lrcLines = [];
 let lastLrcIdx = -2;
 let lrcOffset = 0;      // 歌词偏移（秒）：正 = 歌词提前出现，负 = 延后
 let lyricRaf = null;    // 歌词刷新用的动画帧句柄
+let progressSaveAt = 0; // 播放进度节流保存时间戳
+
+// ===== 播放进度记忆（断点续播，按歌曲 id 存）=====
+function saveProgress() {
+  try {
+    if (current < 0 || !tracks[current]) return;
+    const dur = audio.duration || 0, cur = audio.currentTime || 0;
+    if (cur < 3 || (dur && cur > dur - 5)) { localStorage.removeItem('mp_pos_' + tracks[current].id); return; }
+    localStorage.setItem('mp_pos_' + tracks[current].id, String(Math.round(cur * 10) / 10));
+  } catch (e) {}
+}
+function getProgress(id) {
+  try { return parseFloat(localStorage.getItem('mp_pos_' + id) || '0') || 0; } catch (e) { return 0; }
+}
 
 const AUDIO_EXT = ['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wma'];
 
@@ -371,17 +385,72 @@ bindListClick('#songList');
 bindListClick('#homeSongList');
 
 // ===== 播放 =====
-function playIndex(i) {
+function playIndex(i, resume) {
   if (i < 0 || i >= tracks.length) return;
+  saveProgress();                       // 离开当前歌前先记住它的位置
   current = i;
   const t = tracks[i];
+  try { localStorage.setItem('mp_last_playing', t.id); } catch (e) {}
+  const pos = resume === false ? 0 : getProgress(t.id);
   audio.src = t.blobUrl;
+  // 断点续播：元数据就绪后跳到上次位置（只跳一次）
+  const onMeta = () => {
+    audio.removeEventListener('loadedmetadata', onMeta);
+    if (pos > 0 && isFinite(audio.duration) && pos < audio.duration - 5) {
+      audio.currentTime = pos;
+      toast('已从 ' + fmt(pos) + ' 继续播放');
+    }
+  };
+  if (pos > 0) audio.addEventListener('loadedmetadata', onMeta);
   audio.play().then(() => {}).catch(e => toast('无法播放：' + t.name));
   updateNow();
   renderList(); renderHome();
   loadLyricOffset(t.name);   // 每首歌各自的偏移，换歌不串
   loadLyricsFor(t);
 }
+// 把播放状态和歌曲信息交给原生 MediaSession：耳机线控 / 蓝牙键 / 锁屏媒体键都要靠它激活
+// ===== 封面取色：提取封面主色给播放页做氛围渐变（Apple Music / 网易云做法）=====
+const _coverColorCache = {};
+function applyCoverColor(t) {
+  const view = $('#playView'); if (!view) return;
+  if (!t || !t.cover) { view.style.setProperty('--cover-rgb', '47,169,201'); return; }
+  const key = t.id || t.name;
+  const apply = (rgb) => {
+    view.style.setProperty('--cover-rgb', rgb);
+    _coverColorCache[key] = rgb;
+  };
+  if (_coverColorCache[key]) { apply(_coverColorCache[key]); return; }
+  try {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 24;
+        const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, 24, 24);
+        const d = ctx.getImageData(0, 0, 24, 24).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const R = d[i], G = d[i+1], B = d[i+2];
+          // 跳过接近纯白/纯黑的像素，避免取色发灰
+          const mx = Math.max(R,G,B), mn = Math.min(R,G,B);
+          if (mx > 245 || mn < 12) continue;
+          r += R; g += G; b += B; n++;
+        }
+        if (n > 0) {
+          r = Math.round(r/n); g = Math.round(g/n); b = Math.round(b/n);
+          // 提亮保证文字可读
+          r = Math.min(255, Math.round(r*0.55 + 120));
+          g = Math.min(255, Math.round(g*0.55 + 120));
+          b = Math.min(255, Math.round(b*0.55 + 120));
+          apply(r + ',' + g + ',' + b);
+        }
+      } catch (e) { apply('47,169,201'); }
+    };
+    img.onerror = () => apply('47,169,201');
+    img.src = t.cover;
+  } catch (e) { apply('47,169,201'); }
+}
+
 // 把播放状态和歌曲信息交给原生 MediaSession：耳机线控 / 蓝牙键 / 锁屏媒体键都要靠它激活
 function syncNativeMedia() {
   const t = tracks[current];
@@ -416,6 +485,7 @@ function updateNow() {
     } catch (e) {}
   }
   syncNativeMedia();
+  applyCoverColor(t);
 }
 function togglePlay() {
   if (!tracks.length) { toast('请先导入歌曲'); return; }
@@ -443,6 +513,8 @@ audio.addEventListener('timeupdate', () => {
   $('#miniTimeCur').textContent = fmt(cur);
   $('#miniTimeDur').textContent = fmt(dur);
   if (!seeking) { $('#seek').value = val; $('#miniSeek').value = val; }
+  // 每 5 秒节流保存一次播放位置，App 被划掉/切后台也不丢
+  if (cur > 0 && Date.now() - progressSaveAt > 5000) { progressSaveAt = Date.now(); saveProgress(); }
   updateLyric(cur);
 });
 audio.addEventListener('play', () => {
@@ -454,6 +526,7 @@ audio.addEventListener('play', () => {
 audio.addEventListener('pause', () => {
   $('#btnPlay').textContent = '▶';
   stopLyricLoop();
+  saveProgress();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
   syncNativeMedia();
 });
@@ -857,14 +930,40 @@ $('#btnStartDownload').onclick = async () => {
         renderAll();
       }
     } else {
-      status.innerHTML = `<div class="url-err">❌ ${esc(r.error || '下载失败')}</div>`;
+      status.innerHTML = explainDownloadError(r.error);
     }
   } catch (e) {
     status.classList.remove('busy');
     $('#btnStartDownload').disabled = false;
-    status.innerHTML = `<div class="url-err">❌ ${esc(e && e.message ? e.message : '下载出错')}</div>`;
+    status.innerHTML = explainDownloadError(e && e.message ? e.message : '下载出错');
   }
 };
+
+// 把原生返回的原始错误翻译成「原因 + 怎么办」，不让用户对着英文报错猜（借鉴 Cobalt 的诚实标注）
+function explainDownloadError(raw) {
+  const msg = String(raw || '下载失败');
+  let reason = msg, advice = '';
+  const m = msg.toLowerCase();
+  if (/timeout|timed out|read timed|socket/.test(m)) {
+    reason = '连接超时'; advice = '源站暂时不通或网络不稳，稍后重试即可；反复失败可换一个视频再试。';
+  } else if (/412|403|forbidden|反爬|access denied/.test(m)) {
+    reason = '网站拒绝了访问'; advice = '该网站限制了当前网络，稍后再试；B站建议复制 BV 号确认链接正确。';
+  } else if (/login|cookie|会员|登录|需要 vip/.test(m)) {
+    reason = '内容需要登录或会员'; advice = '这个视频可能需要登录/大会员才能下载，换一个公开视频试试。';
+  } else if (/not found|404|deadlink|失效|不存在/.test(m)) {
+    reason = '链接无效或视频已删除'; advice = '请复制完整的分享链接（包含 BV 号或完整地址）再试。';
+  } else if (/unsupported|不支持|no extractor|unable to extract/.test(m)) {
+    reason = '暂不支持这个网站'; advice = '目前支持 B站、抖音、快手、小红书、微博等主流平台，其他平台后续再加。';
+  } else if (/ffmpeg|encoder|转码/.test(m)) {
+    reason = '转码失败'; advice = '音频已下载但转码出错，可改用 FLAC 格式再试。';
+  } else if (/cancel|取消/.test(m)) {
+    reason = '已取消下载'; advice = '';
+  }
+  let out = `<div class="url-err">❌ 下载失败：${esc(reason)}</div>`;
+  if (advice) out += `<div class="url-path" style="color:#8794a3;margin-top:6px">建议：${esc(advice)}</div>`;
+  if (msg !== reason && msg.length < 120) out += `<div class="url-path" style="color:#b0bcc6;margin-top:4px">原始信息：${esc(msg)}</div>`;
+  return out;
+}
 
 // ===== 交给原生媒体键 / 系统媒体面板调用 =====
 window.__mpNext = () => { if (tracks.length) playIndex((current + 1) % tracks.length); };
@@ -890,9 +989,32 @@ if ('mediaSession' in navigator) {
   } catch (e) {}
 }
 
+// 切后台/关闭页面时保存进度（Capacitor 的 appStateChange 更早，双保险）
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveProgress(); });
+window.addEventListener('pagehide', saveProgress);
+try {
+  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener) {
+    window.Capacitor.Plugins.App.addListener('appStateChange', (s) => { if (!s.isActive) saveProgress(); });
+  }
+} catch (e) {}
+
 // 初始化：先恢复持久化的歌单，再渲染
 restoreTracks();
 renderAll();
+// 记住上次播放的歌：重启后自动定位到那首（不自动播放，避免后台突然出声）
+try {
+  const lastId = localStorage.getItem('mp_last_playing');
+  if (lastId) {
+    const idx = tracks.findIndex(t => t.id === lastId);
+    if (idx >= 0) {
+      current = idx;
+      const t = tracks[idx];
+      audio.src = t.blobUrl;   // 预载但不 play
+      updateNow(); renderList(); renderHome();
+      loadLyricOffset(t.name);
+    }
+  }
+} catch (e) {}
 
 // ===== 用户建议（App 内打开公开建议墙，所有人提交、所有人可见）=====
 function openSuggestion() {

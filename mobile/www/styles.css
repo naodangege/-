@@ -119,8 +119,17 @@ button, input, textarea { font-family: inherit; outline: none; }
 .empty-sub { font-size: 12px; }
 
 /* ===== 播放页 ===== */
-#playView { flex-direction: column; align-items: center; padding: 30px 24px 20px; }
+#playView { flex-direction: column; align-items: center; padding: 30px 24px 20px; position: relative; isolation: isolate; }
 #playView.active { display: flex; }
+/* 封面取色氛围背景：由 JS 注入 --cover-rgb，默认用品牌蓝 */
+#playView::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg,
+    rgba(var(--cover-rgb, 47,169,201), .20) 0%,
+    rgba(var(--cover-rgb, 47,169,201), .08) 34%,
+    transparent 68%);
+  transition: background .5s ease;
+}
 .now-cover {
   width: 200px; height: 200px; border-radius: 18px; overflow: hidden;
   background: var(--blue-grad); display: flex; align-items: center; justify-content: center;
