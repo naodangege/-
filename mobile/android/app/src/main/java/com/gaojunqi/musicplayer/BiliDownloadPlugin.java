@@ -40,12 +40,13 @@ public class BiliDownloadPlugin extends Plugin {
         final String url = call.getString("url", "");
         final String mode = call.getString("mode", "audio");
         final String audioFormat = call.getString("audioFormat", "flac");
+        final String bitrate = call.getString("bitrate", "128k");
 
         if (downloader == null) {
             downloader = new BiliDownloader(getContext());
         }
 
-        downloader.start(url, mode, audioFormat, new BiliDownloader.ResultCallback() {
+        downloader.start(url, mode, audioFormat, bitrate, new BiliDownloader.ResultCallback() {
             @Override
             public void onResult(JSONObject result) {
                 JSObject ret = new JSObject();
@@ -67,6 +68,7 @@ public class BiliDownloadPlugin extends Plugin {
                     if (result.has("ffmpegAvailable")) ret.put("ffmpegAvailable", result.optBoolean("ffmpegAvailable"));
                     if (result.has("ffmpegError")) ret.put("ffmpegError", result.optString("ffmpegError"));
                     if (result.has("usedEncoder")) ret.put("usedEncoder", result.optString("usedEncoder"));
+                    if (result.has("bitrate")) ret.put("bitrate", result.optString("bitrate"));
                 } catch (Exception e) {}
                 call.resolve(ret);
             }

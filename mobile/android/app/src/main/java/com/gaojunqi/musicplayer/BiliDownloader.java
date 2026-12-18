@@ -142,7 +142,7 @@ public class BiliDownloader {
      * 返回 { dest, ext, mime, usedEncoder }，全部失败返回 m4a 兜底。
      */
     private JSONObject transcodeAudio(File raw, File musicDir, String safeTitle, String ffmpeg,
-                                      String targetFormat, String artist) {
+                                      String targetFormat, String artist, String bitrate) {
         JSONObject out = new JSONObject();
         File dest = null;
         String outExt = "m4a";
@@ -181,7 +181,9 @@ public class BiliDownloader {
                 args.add("-vn");
                 args.add("-c:a"); args.add(encoder);
                 if ("mp3".equals(ext)) {
-                    args.add("-b:a"); args.add("320k");
+                    // 码率由用户选择，控制文件体积（64k 省空间 → 320k 极高）；白名单校验
+                    String br = safeBitrate(bitrate);
+                    args.add("-b:a"); args.add(br);
                     // 老 MP3 播放器（手表/车载）兼容：ID3v2.3 + ID3v1 双写
                     args.add("-write_id3v1"); args.add("1");
                     args.add("-id3v2_version"); args.add("3");
@@ -217,6 +219,7 @@ public class BiliDownloader {
             out.put("mime", outMime);
             out.put("usedEncoder", usedEncoder);
             out.put("note", note);
+            out.put("bitrate", "mp3".equals(outExt) ? safeBitrate(bitrate) : "");
         } catch (Exception e) {}
         return out;
     }
@@ -397,6 +400,18 @@ public class BiliDownloader {
 
     private String sanitize(String name) {
         return name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+    }
+
+    // MP3 码率白名单：只接受允许的档位，防止前端传任意值给 ffmpeg 造成异常；非法回落 128k
+    private static final String[] ALLOWED_BITRATES = {"64k", "96k", "128k", "192k", "256k", "320k"};
+    private String safeBitrate(String bitrate) {
+        if (bitrate != null) {
+            String b = bitrate.trim().toLowerCase();
+            for (String allowed : ALLOWED_BITRATES) {
+                if (allowed.equals(b)) return b;
+            }
+        }
+        return "128k";
     }
 
     // 视频标题里的营销词/技术标签，提取歌名时去掉
@@ -830,8 +845,10 @@ public class BiliDownloader {
      * 下载音频。异步执行，通过 ResultCallback 回调结果。
      * mode: "audio" 只下音频；"video" 下视频+音频（视频流）。
      * audioFormat: 音频目标格式 "flac"（默认，无损）或 "mp3"。
+     * bitrate: MP3 码率（64k/128k/192k/320k），仅 MP3 有效；非法值回落到 128k。
      */
-    public void start(final String url, final String mode, final String audioFormat, final ResultCallback cb) {
+    public void start(final String url, final String mode, final String audioFormat,
+                      final String bitrate, final ResultCallback cb) {
         executor.execute(new Runnable() {
             @Override
             public void run() {
@@ -879,7 +896,7 @@ public class BiliDownloader {
                             downloadFirstSuccess(audioUrls, raw, null);
                             stage("正在转码为 " + (audioFormat != null ? audioFormat.toUpperCase() : "FLAC"));
                             JSONObject ta = transcodeAudio(raw, musicDir, safeTitle, ffmpeg, audioFormat,
-                                    info.optString("author", ""));
+                                    info.optString("author", ""), bitrate);
                             File dest = new File(ta.getString("dest"));
                             String outExt = ta.getString("ext");
                             String outMime = ta.getString("mime");
@@ -897,6 +914,7 @@ public class BiliDownloader {
                             out.put("ffmpegError", lastFfmpegError);
                             out.put("usedEncoder", ta.optString("usedEncoder", ""));
                             out.put("note", ta.optString("note", ""));
+                            out.put("bitrate", ta.optString("bitrate", ""));
                             out.put("privatePath", dest.getAbsolutePath());
                             String publicPath = saveToPublicMedia(dest, safeTitle + "." + outExt, true, out);
                             out.put("path", publicPath);
@@ -957,7 +975,7 @@ public class BiliDownloader {
                         if ("audio".equals(mode)) {
                             // 从 MP4 抽音频
                             stage("正在转码为 " + (audioFormat != null ? audioFormat.toUpperCase() : "FLAC"));
-                            JSONObject ta = transcodeAudio(raw, musicDir, safeTitle, ffmpeg, audioFormat, author);
+                            JSONObject ta = transcodeAudio(raw, musicDir, safeTitle, ffmpeg, audioFormat, author, bitrate);
                             File dest = new File(ta.getString("dest"));
                             String outExt = ta.getString("ext");
                             String outMime = ta.getString("mime");
@@ -973,6 +991,7 @@ public class BiliDownloader {
                             out.put("ffmpegError", lastFfmpegError);
                             out.put("usedEncoder", ta.optString("usedEncoder", ""));
                             out.put("note", ta.optString("note", ""));
+                            out.put("bitrate", ta.optString("bitrate", ""));
                             out.put("privatePath", dest.getAbsolutePath());
                             String publicPath = saveToPublicMedia(dest, safeTitle + "." + outExt, true, out);
                             out.put("path", publicPath);

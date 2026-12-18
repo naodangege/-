@@ -715,6 +715,8 @@ function updateLyric(cur) {
     if (lrcLines[i].t <= t + 0.15) idx = i; else break;
   }
   if (idx !== lastLrcIdx) { lastLrcIdx = idx; renderLyric(idx); }
+  // 逐字高亮：每帧根据进度点亮已唱到的字（酷狗卡拉OK效果）
+  updateKaraoke(cur);
 }
 
 // ===== 歌词跟手：用动画帧刷新，比 timeupdate（约 4 次/秒）平滑得多 =====
@@ -797,6 +799,80 @@ if (_lyBox) {
   });
 }
 
+// ===== 歌词样式（模仿酷狗：颜色 / 大小 / 逐字高亮 / 双语开关）=====
+const LYRIC_STYLE_KEY = 'mp_lyric_style';
+const LYRIC_PRESETS = [
+  { name: '酷狗蓝', color: '#2fa9c9' },
+  { name: '清新绿', color: '#37c978' },
+  { name: '樱花粉', color: '#ff6b9d' },
+  { name: '活力橙', color: '#ff8a3d' },
+  { name: '梦幻紫', color: '#9b6dff' },
+  { name: '青柠色', color: '#00bfa5' },
+  { name: '经典红', color: '#e8453c' },
+  { name: '墨蓝色', color: '#3d5afe' }
+];
+let lyricStyle = { color: '#2fa9c9', scale: 1, karaoke: true, trans: true };
+function loadLyricStyle() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LYRIC_STYLE_KEY) || '{}');
+    if (s.color && /^#[0-9a-f]{6}$/i.test(s.color)) lyricStyle.color = s.color;
+    if (s.scale && !isNaN(+s.scale)) lyricStyle.scale = Math.max(0.8, Math.min(1.6, +s.scale));
+    if (typeof s.karaoke === 'boolean') lyricStyle.karaoke = s.karaoke;
+    if (typeof s.trans === 'boolean') lyricStyle.trans = s.trans;
+  } catch (e) {}
+}
+function saveLyricStyle() {
+  try { localStorage.setItem(LYRIC_STYLE_KEY, JSON.stringify(lyricStyle)); } catch (e) {}
+}
+function lightenHex(hex, amt) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#5cc4e0';
+  const n = parseInt(m[1], 16);
+  const mix = c => Math.round(c + (255 - c) * amt);
+  return '#' + [mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255)]
+    .map(c => c.toString(16).padStart(2, '0')).join('');
+}
+// 把样式写入 CSS 变量：播放页歌词 + 设置面板预览都生效
+function applyLyricStyle() {
+  const root = document.documentElement;
+  root.style.setProperty('--lyric-color', lyricStyle.color);
+  root.style.setProperty('--lyric-color2', lightenHex(lyricStyle.color, 0.28));
+  root.style.setProperty('--lyric-scale', String(lyricStyle.scale));
+}
+function scaleLabel(s) {
+  if (s <= 0.9) return '小';
+  if (s <= 1.1) return '标准';
+  if (s <= 1.35) return '大';
+  return '超大';
+}
+// 重新渲染当前歌词（切换样式后立刻生效）
+function rerenderLyricNow() {
+  lastLrcIdx = -2;
+  if (lrcLines.length) updateLyric(audio.currentTime);
+}
+
+// 逐字高亮：每帧根据播放进度给当前句已唱到的字上色
+function updateKaraoke(cur) {
+  if (!lyricStyle.karaoke) return;
+  const box = $('#nowLyrics');
+  if (!box) return;
+  const t = cur + lrcOffset;
+  box.querySelectorAll('.lyric-line.active').forEach(line => {
+    const t0 = parseFloat(line.dataset.t || '0');
+    const t1 = parseFloat(line.dataset.t1 || String(t0 + 3));
+    const span = Math.max(0.3, t1 - t0);
+    let p = (t - t0) / span;
+    p = Math.max(0, Math.min(1, p));
+    const chars = line.querySelectorAll('.lchar');
+    if (!chars.length) return;
+    const sung = Math.round(p * chars.length);
+    for (let i = 0; i < chars.length; i++) {
+      if (i < sung) chars[i].classList.add('sung');
+      else chars[i].classList.remove('sung');
+    }
+  });
+}
+
 function renderLyric(idx) {
   const box = $('#nowLyrics');
   if (!lrcLines.length) return;
@@ -806,19 +882,150 @@ function renderLyric(idx) {
   let pos = 0;
   if (idx >= 0) { for (let k = 0; k < origIdx.length; k++) if (origIdx[k] <= idx) pos = k; }
   const from = Math.max(0, pos - 2), to = Math.min(origIdx.length, pos + 3);
+  const wrapChars = s => lyricStyle.karaoke && s ? Array.from(s).map(c => `<span class="lchar">${esc(c)}</span>`).join('') : esc(s);
   let html = '';
   for (let k = from; k < to; k++) {
     const i = origIdx[k], l = lrcLines[i];
     const act = (i === idx) ? 'active' : '';
-    html += `<div class="lyric-line ${act}" data-i="${i}" data-t="${l.t}">${esc(l.text)}</div>`;
-    let j = i + 1;
-    while (j < lrcLines.length && lrcLines[j].isTrans) {
-      html += `<div class="lyric-line trans ${act}" data-i="${i}" data-t="${l.t}">${esc(lrcLines[j].text)}</div>`;
-      j++;
+    // 下一句原文时间，用于逐字高亮计算本句进度
+    let t1 = l.t + 3;
+    if (i === idx && k + 1 < origIdx.length) {
+      const ni = origIdx[k + 1];
+      if (ni != null && lrcLines[ni]) t1 = lrcLines[ni].t;
+    }
+    const txt = (i === idx) ? wrapChars(l.text) : esc(l.text);
+    html += `<div class="lyric-line ${act}" data-i="${i}" data-t="${l.t}" data-t1="${t1}">${txt}</div>`;
+    if (lyricStyle.trans) {
+      let j = i + 1;
+      while (j < lrcLines.length && lrcLines[j].isTrans) {
+        const ttxt = (i === idx) ? wrapChars(lrcLines[j].text) : esc(lrcLines[j].text);
+        html += `<div class="lyric-line trans ${act}" data-i="${i}" data-t="${l.t}" data-t1="${t1}">${ttxt}</div>`;
+        j++;
+      }
     }
   }
   box.innerHTML = html;
 }
+
+// 歌词样式设置面板
+function openLyricStylePanel() {
+  const mask = document.createElement('div');
+  mask.className = 'lyric-style-mask';
+  const card = document.createElement('div');
+  card.className = 'lyric-style-card';
+  const DEMO = '星光洒满这城市';
+  const dots = LYRIC_PRESETS.map(p =>
+    `<div class="lyric-color-dot ${p.color.toLowerCase() === lyricStyle.color.toLowerCase() ? 'sel' : ''}" data-color="${p.color}" style="background:${p.color}" title="${p.name}"></div>`
+  ).join('');
+  card.innerHTML = `
+    <div class="lyric-style-title">歌词样式</div>
+    <div class="lyric-style-desc">模仿酷狗 · 实时预览，自动保存</div>
+    <div class="lyric-style-sec">① 歌词颜色</div>
+    <div class="lyric-style-colors">
+      ${dots}
+      <div class="lyric-color-dot custom ${/^#[0-9a-f]{6}$/i.test(lyricStyle.color) && !LYRIC_PRESETS.some(p => p.color.toLowerCase() === lyricStyle.color.toLowerCase()) ? 'sel' : ''}" title="自定义颜色">+<input type="color" value="${lyricStyle.color}"></div>
+    </div>
+    <div class="lyric-style-sec">② 歌词大小</div>
+    <input type="range" class="lyric-style-range" min="80" max="160" step="5" value="${Math.round(lyricStyle.scale * 100)}">
+    <div class="lyric-style-scale-label"><span class="lyric-scale-val">${scaleLabel(lyricStyle.scale)} · ${Math.round(lyricStyle.scale * 100)}%</span></div>
+    <div class="lyric-style-sec">③ 播放效果</div>
+    <div class="lyric-style-row">
+      <div class="lsr-label"><span>逐字高亮</span><span class="lsr-sub">像酷狗一样逐字点亮</span></div>
+      <div class="ls-switch ${lyricStyle.karaoke ? 'on' : ''}" data-k="karaoke"></div>
+    </div>
+    <div class="lyric-style-row">
+      <div class="lsr-label"><span>双语歌词</span><span class="lsr-sub">显示翻译行</span></div>
+      <div class="ls-switch ${lyricStyle.trans ? 'on' : ''}" data-k="trans"></div>
+    </div>
+    <div class="lyric-style-preview">
+      <div class="lyric-line trans" style="display:${lyricStyle.trans ? '' : 'none'}">Like a movie scene</div>
+      <div class="lyric-line active" data-demo="1"></div>
+      <div class="lyric-line">下一句歌词即将唱到</div>
+    </div>
+    <div class="lyric-style-actions">
+      <button class="lyric-style-reset">恢复默认</button>
+      <button class="lyric-style-done">完成</button>
+    </div>
+  `;
+  mask.appendChild(card);
+  document.body.appendChild(mask);
+  // 预览逐字高亮动画
+  const demoEl = card.querySelector('[data-demo]');
+  let demoTimer = null, demoP = 0;
+  function refreshDemo() {
+    if (!demoEl) return;
+    if (lyricStyle.karaoke) demoEl.innerHTML = Array.from(DEMO).map(c => `<span class="lchar">${c}</span>`).join('');
+    else demoEl.textContent = DEMO;
+  }
+  function startDemo() {
+    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+    if (!lyricStyle.karaoke) return;
+    demoP = 0;
+    demoTimer = setInterval(() => {
+      if (!document.body.contains(mask)) { clearInterval(demoTimer); demoTimer = null; return; }
+      demoP = (demoP + 0.018) % 1.15;
+      const sung = Math.round(Math.min(1, demoP) * DEMO.length);
+      demoEl.querySelectorAll('.lchar').forEach((c, i) => c.classList.toggle('sung', i < sung));
+    }, 55);
+  }
+  refreshDemo(); startDemo();
+  // 颜色色卡
+  card.querySelectorAll('.lyric-color-dot').forEach(dot => {
+    dot.onclick = () => {
+      card.querySelectorAll('.lyric-color-dot').forEach(x => x.classList.remove('sel'));
+      dot.classList.add('sel');
+      if (dot.dataset.color) lyricStyle.color = dot.dataset.color;
+      applyLyricStyle(); saveLyricStyle(); rerenderLyricNow();
+    };
+  });
+  const colorInput = card.querySelector('.lyric-color-dot.custom input');
+  if (colorInput) colorInput.oninput = () => {
+    lyricStyle.color = colorInput.value;
+    card.querySelectorAll('.lyric-color-dot').forEach(x => x.classList.remove('sel'));
+    card.querySelector('.lyric-color-dot.custom').classList.add('sel');
+    applyLyricStyle(); saveLyricStyle(); rerenderLyricNow();
+  };
+  // 字号滑块
+  const range = card.querySelector('.lyric-style-range');
+  if (range) range.oninput = () => {
+    lyricStyle.scale = Math.max(0.8, Math.min(1.6, +range.value / 100));
+    const lab = card.querySelector('.lyric-scale-val');
+    if (lab) lab.textContent = scaleLabel(lyricStyle.scale) + ' · ' + range.value + '%';
+    applyLyricStyle(); saveLyricStyle(); rerenderLyricNow();
+  };
+  // 开关
+  card.querySelectorAll('.ls-switch').forEach(sw => {
+    sw.onclick = () => {
+      const k = sw.dataset.k;
+      lyricStyle[k] = !lyricStyle[k];
+      sw.classList.toggle('on', lyricStyle[k]);
+      if (k === 'trans') {
+        const tLine = card.querySelector('.lyric-style-preview .lyric-line.trans');
+        if (tLine) tLine.style.display = lyricStyle.trans ? '' : 'none';
+      }
+      if (k === 'karaoke') { refreshDemo(); startDemo(); }
+      saveLyricStyle(); rerenderLyricNow();
+    };
+  });
+  // 恢复默认
+  const reset = card.querySelector('.lyric-style-reset');
+  if (reset) reset.onclick = () => {
+    lyricStyle = { color: '#2fa9c9', scale: 1, karaoke: true, trans: true };
+    applyLyricStyle(); saveLyricStyle(); rerenderLyricNow();
+    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+    document.body.removeChild(mask);
+    openLyricStylePanel();
+  };
+  const done = card.querySelector('.lyric-style-done');
+  if (done) done.onclick = () => {
+    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+    document.body.removeChild(mask);
+  };
+  mask.onclick = (e) => { if (e.target === mask) { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } document.body.removeChild(mask); } };
+}
+// 启动时载入并应用已保存的歌词样式
+loadLyricStyle();
+applyLyricStyle();
 
 // ===== 链接下载（B站 + 抖音/快手/小红书/微博等通用平台）=====
 // 检测是否在 Capacitor（APP）环境，网页版则提示
@@ -835,6 +1042,15 @@ function nativeBiliDownload() {
 
 let dlMode = 'audio';
 let dlFormat = 'flac';
+// MP3 码率：默认 128k（标准），记住用户上次选择
+const BITRATE_HINTS = {
+  '64k': '省空间 64k · 一首约 2 MB，音质偏闷，适合只想听个响 / 省流量',
+  '128k': '标准 128k · 一首约 4 MB，兼顾音质与体积（推荐）',
+  '192k': '高品质 192k · 一首约 6 MB，音质更通透',
+  '320k': '极高 320k · 一首约 10 MB，接近 CD 音质，体积最大'
+};
+let dlBitrate = '128k';
+try { dlBitrate = localStorage.getItem('mp_dl_bitrate') || '128k'; } catch (e) {}
 $('#btnDownloadUrl').onclick = () => {
   if (!isAppEnv()) {
     toast('链接下载需在 APP 内使用（网页版不支持本地下载）');
@@ -845,6 +1061,11 @@ $('#btnDownloadUrl').onclick = () => {
 };
 $('#urlPanelClose').onclick = () => { $('#urlPanel').classList.remove('show'); $('#urlMask').classList.remove('show'); };
 $('#urlMask').onclick = () => { $('#urlPanel').classList.remove('show'); $('#urlMask').classList.remove('show'); };
+// 刷新码率选择区显隐：仅在「提取音频 + MP3」时显示
+function refreshBitrateBox() {
+  const brBox = $('#urlBitrates');
+  if (brBox) brBox.style.display = (dlMode === 'audio' && dlFormat === 'mp3') ? 'flex' : 'none';
+}
 document.querySelectorAll('.url-mode').forEach(m => m.addEventListener('click', () => {
   document.querySelectorAll('.url-mode').forEach(x => x.classList.remove('active'));
   m.classList.add('active');
@@ -852,12 +1073,32 @@ document.querySelectorAll('.url-mode').forEach(m => m.addEventListener('click', 
   // 音频格式选择只在「提取音频」模式下显示
   const fmtBox = $('#urlFormats');
   if (fmtBox) fmtBox.style.display = (dlMode === 'audio') ? 'flex' : 'none';
+  refreshBitrateBox();
 }));
 document.querySelectorAll('.url-format').forEach(f => f.addEventListener('click', () => {
   document.querySelectorAll('.url-format').forEach(x => x.classList.remove('active'));
   f.classList.add('active');
   dlFormat = f.dataset.format;
+  refreshBitrateBox();
 }));
+// 码率档位点击 + 恢复上次选择
+(function initBitrate() {
+  const btns = document.querySelectorAll('.url-bitrate');
+  btns.forEach(b => {
+    if (b.dataset.bitrate === dlBitrate) b.classList.add('active');
+    else b.classList.remove('active');
+    b.addEventListener('click', () => {
+      btns.forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      dlBitrate = b.dataset.bitrate;
+      try { localStorage.setItem('mp_dl_bitrate', dlBitrate); } catch (e) {}
+      const hint = $('#bitrateHint');
+      if (hint) hint.textContent = BITRATE_HINTS[dlBitrate] || '';
+    });
+  });
+  const hint = $('#bitrateHint');
+  if (hint) hint.textContent = BITRATE_HINTS[dlBitrate] || '';
+})();
 
 $('#btnStartDownload').onclick = async () => {
   const url = $('#urlInput').value.trim();
@@ -886,14 +1127,15 @@ $('#btnStartDownload').onclick = async () => {
     }
   });
   try {
-    const r = await plugin.download({ url, mode: dlMode, audioFormat: dlFormat });
+    const r = await plugin.download({ url, mode: dlMode, audioFormat: dlFormat, bitrate: dlBitrate });
     status.classList.remove('busy');
     $('#btnStartDownload').disabled = false;
     if (r.ok) {
       let fmtNote = '';
       if (r.type === 'audio') {
         const ext = (r.ext || '').toLowerCase();
-        fmtNote = `<div class="url-path">格式：${(r.ext || '').toUpperCase()}${r.usedEncoder ? '（编码器 ' + r.usedEncoder + '）' : ''}</div>`;
+        const bitrateNote = (ext === 'mp3' && r.bitrate) ? ' · ' + r.bitrate : '';
+        fmtNote = `<div class="url-path">格式：${(r.ext || '').toUpperCase()}${bitrateNote}${r.usedEncoder ? '（编码器 ' + r.usedEncoder + '）' : ''}</div>`;
         // 选了 MP3 却拿到别的格式：明确说清原因，别让用户以为白选了一场
         if (dlFormat === 'mp3' && ext !== 'mp3') {
           fmtNote += `<div class="url-path" style="color:#ff8a3d">⚠ 已选 MP3，但这台设备的转码器不支持 MP3 编码，已自动改存 ${(r.ext || '').toUpperCase()}（音质无损，多数播放器/手表都能放）。</div>`;
@@ -1043,6 +1285,9 @@ if (_btnCheckUpdate) _btnCheckUpdate.onclick = checkUpdateManually;
 (function initSettings() {
   const ver = window.__APP_VER || '—';
   ['#setVer', '#setVer2'].forEach(sel => { const el = $(sel); if (el) el.textContent = ver; });
+
+  const styleEntry = $('#setLrcStyle');
+  if (styleEntry) styleEntry.onclick = openLyricStylePanel;
 
   const clear = $('#setLrcClear');
   if (clear) clear.onclick = () => {

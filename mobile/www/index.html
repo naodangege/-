@@ -19,8 +19,8 @@
   function onlineUrl(p, ver) { return ONLINE_BASE + p + '?sharecode=' + SC + '&v=' + (ver || Date.now()); }
 
   // ===== 本地版本号（每次发 APK 时手动 +1，与线上 version.js 对比）=====
-  var LOCAL_FRONT_VER = 16;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
-  var LOCAL_NATIVE_VER = '3.13'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
+  var LOCAL_FRONT_VER = 17;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
+  var LOCAL_NATIVE_VER = '3.14'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
   window.__APP_VER = LOCAL_NATIVE_VER;
   window.__APP_FRONT_VER = LOCAL_FRONT_VER;
 
@@ -334,6 +334,13 @@
   <section class="view" id="settingsView">
     <div class="set-group">
       <div class="set-group-title">歌词</div>
+      <div class="set-item" id="setLrcStyle">
+        <div class="set-main">
+          <div class="set-name">歌词样式</div>
+          <div class="set-sub">颜色 · 大小 · 逐字高亮（模仿酷狗）</div>
+        </div>
+        <span class="set-arrow">›</span>
+      </div>
       <div class="set-item" id="setLrcClear">
         <div class="set-main">
           <div class="set-name">清除歌词缓存</div>
@@ -431,7 +438,15 @@
     <div class="url-formats" id="urlFormats">
       <span class="url-format-label">音频格式：</span>
       <div class="url-format active" data-format="flac">FLAC（无损，推荐）</div>
-      <div class="url-format" data-format="mp3">MP3（通用）</div>
+      <div class="url-format" data-format="mp3">MP3（体积小）</div>
+    </div>
+    <div class="url-bitrates" id="urlBitrates" style="display:none">
+      <span class="url-format-label">MP3 音质 / 大小：</span>
+      <div class="url-bitrate" data-bitrate="64k">省空间</div>
+      <div class="url-bitrate active" data-bitrate="128k">标准</div>
+      <div class="url-bitrate" data-bitrate="192k">高品质</div>
+      <div class="url-bitrate" data-bitrate="320k">极高</div>
+      <div class="url-bitrate-hint" id="bitrateHint">标准 128k · 一首约 4 MB，兼顾音质与体积</div>
     </div>
     <button class="btn primary block" id="btnStartDownload">开始下载</button>
     <div class="url-status" id="urlStatus"></div>
