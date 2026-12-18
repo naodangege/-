@@ -399,6 +399,63 @@ public class BiliDownloader {
         return name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
     }
 
+    // 视频标题里的营销词/技术标签，提取歌名时去掉
+    private static final String SONG_NOISE =
+        "(?i)官方|完整版|高清|超清|4K|8K|1080P|720P|蓝光|MV|字幕版|纯享版|现场版|Live|Cover|翻唱|试听|百万级|录音棚|装备听|Hi-?Res|无损|杜比|Dolby|音源";
+
+    /**
+     * 从视频标题里提取干净的歌曲名（只留歌名，去掉营销词/技术标签/歌手前缀）。
+     * 用于下载音频时的文件名和歌单显示名。
+     * 例：
+     *   【官方MV】周杰伦 - 青花瓷 (Live版)             -> 青花瓷
+     *   百万级装备听《7 Years》- Lukas Graham [Hi-Res]  -> 7 Years
+     *   《极限竞速：地平线6》开场曲「You」百万级录音棚试听 -> You
+     *   Taylor Swift - Love Story (Official Video)     -> Love Story
+     *   周深《起风了》                                   -> 起风了
+     */
+    public static String extractSongName(String title) {
+        if (title == null) return null;
+        String s = title.trim().replaceAll("\\.[^.]+$", ""); // 去扩展名
+        if (s.isEmpty()) return s;
+
+        // 1) 书名号里的短内容最可能是歌名：「」优先，其次《》（含冒号的常是游戏/专辑名，跳过）
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("「([^」]{1,40})」").matcher(s);
+        while (m.find()) {
+            String q = m.group(1).trim();
+            if (q.isEmpty() || q.length() > 24) continue;
+            String cleaned = cleanSongTail(q);
+            if (cleaned.isEmpty()) continue;
+            // 整段都是标签词（如「官方MV」）就不是歌名
+            if (cleaned.replaceAll(SONG_NOISE, " ").trim().isEmpty()) continue;
+            return cleaned;
+        }
+        m = java.util.regex.Pattern.compile("《([^》]{1,40})》").matcher(s);
+        String bookCandidate = null;
+        while (m.find()) {
+            String q = m.group(1).trim();
+            if (q.isEmpty() || q.length() > 24 || q.contains("：") || q.contains(":")) continue;
+            String cleaned = cleanSongTail(q);
+            if (cleaned.isEmpty() || cleaned.replaceAll(SONG_NOISE, " ").trim().isEmpty()) continue;
+            if (bookCandidate == null || cleaned.length() < bookCandidate.length()) bookCandidate = cleaned;
+        }
+        if (bookCandidate != null) return bookCandidate;
+
+        // 2) 去所有括号标注 + 噪音词，再按 "歌手 - 歌名" 取后段
+        String work = s.replaceAll("[【\\[（(][^】\\]）)]{0,40}[】\\]）)]", " ")
+                       .replaceAll("[《「][^》」]{0,40}[》」]", " ");
+        work = work.replaceAll(SONG_NOISE, " ");
+        String[] parts = work.split("\\s+[-—–~～]\\s+|\\s*[|｜]\\s+");
+        String result = cleanSongTail(parts.length > 1 ? parts[parts.length - 1] : work);
+        return result.isEmpty() ? s : result;
+    }
+
+    /** 清理歌名尾部的括号标注与首尾标点 */
+    private static String cleanSongTail(String s) {
+        String r = s.replaceAll("[【】\\[\\]（）()《》「」★☆]", " ")
+                    .replaceAll("\\s+", " ").trim();
+        return r.replaceAll("^[\\s\\-—–|｜:：.、,，]+|[\\s\\-—–|｜:：.、,，]+$", "").trim();
+    }
+
     /** 把文件读成 base64 字符串（供 WebView 用 data URL 直接播放，绕过 file:// 访问限制）。 */
     private String fileToBase64(File f) throws Exception {
         byte[] data = new byte[(int) f.length()];
@@ -805,7 +862,10 @@ public class BiliDownloader {
                         long cid = info.getLong("cid");
                         stage("正在获取播放地址");
                         JSONObject urls = getPlayUrl(bvid, cid);
-                        String safeTitle = sanitize(title);
+                        // 音频模式：文件名/歌单名只显示提取出的歌名，视频模式保留完整标题
+                        String displayName = "audio".equals(mode) ? extractSongName(title) : title;
+                        if (displayName == null || displayName.isEmpty()) displayName = title;
+                        String safeTitle = sanitize(displayName);
 
                         if ("audio".equals(mode)) {
                             File raw = new File(musicDir, safeTitle + ".m4s");
@@ -827,7 +887,7 @@ public class BiliDownloader {
                             JSONObject out = new JSONObject();
                             out.put("ok", true);
                             out.put("type", "audio");
-                            out.put("title", title);
+                            out.put("title", displayName);
                             out.put("owner", info.optString("owner", ""));
                             out.put("pic", info.optString("pic", ""));
                             out.put("mime", outMime);
@@ -886,7 +946,9 @@ public class BiliDownloader {
                         String cover = gi.optString("cover", "");
                         String author = gi.optString("author", "");
                         String videoUrl = gi.getString("videoUrl");
-                        String safeTitle = sanitize(title);
+                        String displayName = "audio".equals(mode) ? extractSongName(title) : title;
+                        if (displayName == null || displayName.isEmpty()) displayName = title;
+                        String safeTitle = sanitize(displayName);
 
                         // 下载无水印 MP4 到私有目录
                         File raw = new File(musicDir, safeTitle + ".mp4");
@@ -902,7 +964,7 @@ public class BiliDownloader {
                             JSONObject out = new JSONObject();
                             out.put("ok", true);
                             out.put("type", "audio");
-                            out.put("title", title);
+                            out.put("title", displayName);
                             out.put("owner", author.isEmpty() ? "其他平台" : author);
                             out.put("pic", cover);
                             out.put("mime", outMime);

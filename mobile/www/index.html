@@ -19,8 +19,8 @@
   function onlineUrl(p, ver) { return ONLINE_BASE + p + '?sharecode=' + SC + '&v=' + (ver || Date.now()); }
 
   // ===== 本地版本号（每次发 APK 时手动 +1，与线上 version.js 对比）=====
-  var LOCAL_FRONT_VER = 15;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
-  var LOCAL_NATIVE_VER = '3.12'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
+  var LOCAL_FRONT_VER = 16;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
+  var LOCAL_NATIVE_VER = '3.13'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
   window.__APP_VER = LOCAL_NATIVE_VER;
   window.__APP_FRONT_VER = LOCAL_FRONT_VER;
 
@@ -185,8 +185,14 @@
   }
   function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
 
-  // 检查更新（后台异步执行）
-  function checkUpdate() {
+  // ===== 启动更新提醒：每天首次进入弹一次，让不知道的人知道可以更新 =====
+  var TIP_KEY = 'mp_update_tip_date';
+  function todayStr() { try { return new Date().toISOString().slice(0, 10); } catch (e) { return ''; } }
+  function alreadyTippedToday() { try { return localStorage.getItem(TIP_KEY) === todayStr(); } catch (e) { return false; } }
+  function markTippedToday() { try { localStorage.setItem(TIP_KEY, todayStr()); } catch (e) {} }
+
+  // 检查更新（force=true 表示手动点「检查更新」，无论今天是否提示过都显示结果）
+  function checkUpdate(force) {
     var v = document.createElement('script');
     v.src = onlineUrl('version.js');
     v.onload = function () {
@@ -194,43 +200,68 @@
       var remoteNative = (typeof window.__WEB_NATIVE_VER__ !== 'undefined') ? window.__WEB_NATIVE_VER__ : null;
       var apkUrl = (typeof window.__WEB_APK_URL__ !== 'undefined') ? window.__WEB_APK_URL__ : '';
 
-      // 1) 先判断原生版本：本地原生 < 线上原生 → APP 内直接下载安装
-      if (remoteNative && compareVer(remoteNative, LOCAL_NATIVE_VER) > 0) {
+      var hasNative = !!(remoteNative && compareVer(remoteNative, LOCAL_NATIVE_VER) > 0);
+      var hasFront = !!(remoteFront != null && remoteFront > LOCAL_FRONT_VER && fs);
+
+      // 启动自动提醒：今天已弹过就不再打扰（手动检查不受此限制）
+      if (!force && alreadyTippedToday()) return;
+
+      // 1) 原生版本更新：App 内直接下载安装
+      if (hasNative) {
         showDialog({
           title: '发现新版本',
-          body: '当前版本 ' + LOCAL_NATIVE_VER + ' → 新版 ' + remoteNative + '<br>可直接在 App 内下载并安装，无需手动找安装包。',
+          body: '当前版本 v' + LOCAL_NATIVE_VER + ' → 新版 v' + remoteNative +
+                '<br>可直接在 App 内下载安装，无需手动找安装包。',
           confirmText: '立即更新',
-          cancelText: '稍后再说',
-          onConfirm: function () { doAppUpdate(apkUrl, remoteNative); }
+          cancelText: '今天不再提示',
+          onConfirm: function () { doAppUpdate(apkUrl, remoteNative); },
+          onCancel: markTippedToday
         });
-        return; // 原生更新优先，不重复弹前端更新
+        return;
       }
 
-      // 2) 前端版本更新：有新版 → 弹窗确认 → 下载缓存 → reload 立即生效
-      if (remoteFront != null && remoteFront > LOCAL_FRONT_VER && fs) {
+      // 2) 前端界面更新：下载缓存后自动刷新
+      if (hasFront) {
         showDialog({
           title: '发现新版本',
-          body: '检测到界面更新（v' + LOCAL_FRONT_VER + ' → v' + remoteFront + '），是否立即更新？<br><br>更新后界面会自动刷新，无需重新安装。',
+          body: '检测到界面更新（' + LOCAL_FRONT_VER + ' → ' + remoteFront + '），是否立即更新？' +
+                '<br><br>更新后界面会自动刷新，无需重新安装安装包。',
           confirmText: '立即更新',
-          cancelText: '稍后再说',
+          cancelText: '今天不再提示',
           onConfirm: function () {
             var done = 0, need = 2;
             function allDone() { if (++done >= need) { location.reload(); } }
             ['renderer.js', 'styles.css'].forEach(function (name) {
-              downloadFront(name, function (ok) { allDone(); });
+              downloadFront(name, function () { allDone(); });
             });
-          }
+            markTippedToday();
+          },
+          onCancel: markTippedToday
         });
+        return;
       }
+
+      // 3) 已是最新：也弹一次，让用户知道「可以更新」及入口在哪
+      showDialog({
+        title: '版本更新',
+        body: '当前已是最新版本 <b>v' + LOCAL_NATIVE_VER + '</b>。<br><br>' +
+              '以后想检查更新，随时打开 <b>设置 → 检查更新</b>；' +
+              '有新版本时 App 也会自动提醒你。',
+        confirmText: '知道了',
+        cancelText: '今天不再提示',
+        onConfirm: markTippedToday,
+        onCancel: markTippedToday
+      });
     };
+    v.onerror = function () { /* 离线时静默，不打扰 */ };
     document.head.appendChild(v);
   }
 
-  // 页面加载完成后，延迟几秒再后台检查（不打扰首屏）
-  window.addEventListener('load', function () { setTimeout(checkUpdate, 1500); });
+  // 页面加载完成后，延迟 1.5 秒弹更新页（不打扰首屏）
+  window.addEventListener('load', function () { setTimeout(function () { checkUpdate(false); }, 1500); });
 
-  // 暴露手动检查接口（供 renderer.js 的「检查更新」按钮调用）
-  window.__checkUpdate = checkUpdate;
+  // 暴露手动检查接口（供 renderer.js 的「检查更新」按钮调用；手动总是显示结果）
+  window.__checkUpdate = function () { checkUpdate(true); };
 })();
 </script>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
