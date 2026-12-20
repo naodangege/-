@@ -607,22 +607,27 @@ function extractKeywords(t) {
   const kws = [];
   const add = (s) => { s = (s || '').trim(); if (s && !kws.includes(s)) kws.push(s); };
 
-  // 从完整原始标题挖真实歌名：B站标题「噱头」Камин(Kamin)壁炉 - EMIN,JONY 里歌名被噱头盖住，
+  // 从完整原始标题挖真实歌名：B站标题「噱头」Камин(Kamin)壁炉 - EMIN,JONY 里引擎名被噱头盖住，
   // 这里直接抓拉丁/西里尔字母串（Kamin / EMIN / JONY / Камин），多条组合提高命中。
   const origin = (t.originTitle || '').trim();
   if (origin && origin !== name) {
     const noiseRe = /百万级|录音棚|试听|装备听|Hi-?Res|无损|官方|完整版|高清|蓝光|MV|字幕版|纯享版|现场版|Live|Cover|翻唱|小曲|爆火|高富帅|神曲|循环|宿命|天花板/gi;
     const raw = origin.replace(noiseRe, ' ');
+    // 拉丁字母串（≥2），去掉常见词
     const latin = (raw.match(/\d?[A-Za-z][A-Za-z0-9'.\-]{1,30}/g) || [])
       .filter(w => !/^(Live|Cover|Official|Video|MV|HD|HQ|Full|Album|Single|Remix|feat|ft|The|And)$/i.test(w));
+    // 西里尔字母串（俄文歌名，如 Камин）
     const cyr = raw.match(/[\u0400-\u04FF][\u0400-\u04FF\-]{1,30}/g) || [];
+    // 中文译名（如 壁炉）——书名号外、2-4字的中文片段
     const zh = (raw.match(/[\u4e00-\u9fa5]{2,4}/g) || [])
       .filter(w => !/小曲|爆火|高富帅|神曲|循环|宿命|百万|播放|视频|分享|音乐|推荐|超清|高清|完整|俄语区|英语|日语|韩语|地区|小语种/g.test(w));
     const foreign = Array.from(new Set([...latin, ...cyr]));
     if (foreign.length) {
+      // 歌名 + 歌手 组合优先（实测命中率最高）
       if (foreign.length >= 2) add(foreign[0] + ' ' + foreign[1]);
       add(foreign[0]);
       foreign.slice(1, 4).forEach(w => add(w));
+      // 西里尔 + 中文译名（如 Камин 壁炉）+ 拉丁（Kamin）
       if (cyr.length && zh.length) add(cyr[0] + ' ' + zh[0] + ' ' + (latin[0] || ''));
     }
   }
@@ -670,6 +675,32 @@ function mergeBilingual(orig, trans) {
   return out;
 }
 
+// 从封面图识别真实歌名关键词：B站标题常是噱头（真实歌名只印在封面），标题搜不到时靠这个兜底。
+// 走原生 ML Kit 离线 OCR，不联网识别，只用 cover 图片 URL 下载一次。
+async function coverOcrKeywords(t) {
+  if (!t || !t.cover) return [];
+  const CoverOcr = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CoverOcr;
+  if (!CoverOcr || !CoverOcr.recognizeCover) return [];
+  let url = t.cover;
+  if (!/^(https?:|data:|file:)/i.test(url)) {
+    try { url = fileToPlayableUrl(url); } catch (e) {}
+  }
+  if (!/^(https?:|data:|file:)/i.test(url)) return [];
+  try {
+    const r = await CoverOcr.recognizeCover({ url: url });
+    if (r && r.ok && Array.isArray(r.words) && r.words.length) {
+      const kws = [];
+      const add = s => { s = (s || '').trim(); if (s && !kws.includes(s)) kws.push(s); };
+      const ws = r.words;
+      // 封面常见 "EMIN JONY" / "KAMIN EMIN"：相邻两词组合优先（实测命中率最高）
+      for (let i = 0; i < ws.length - 1; i++) add(ws[i] + ' ' + ws[i + 1]);
+      ws.forEach(add);
+      return kws;
+    }
+  } catch (e) {}
+  return [];
+}
+
 async function loadLyricsFor(t, force) {
   lrcLines = [];
   lastLrcIdx = -2;
@@ -677,7 +708,8 @@ async function loadLyricsFor(t, force) {
   box.innerHTML = `<div class="lyric-hint">♪ 正在识别歌词… ♪</div>`;
 
   // 缓存：按 歌名+歌手 存，避免重复联网（键名带解析版本，规则一改就自动失效）
-  const cacheKey = 'mp_lrc_v4_' + ((t.name || '') + '|' + (t.artist || '')).slice(0, 120);
+  // v5：新增封面 OCR 兜底；旧 v4/v3 缓存（含误判的空结果）全部作废重搜
+  const cacheKey = 'mp_lrc_v5_' + ((t.name || '') + '|' + (t.artist || '')).slice(0, 120);
   if (!force) {
     try {
       const cached = localStorage.getItem(cacheKey);
@@ -704,20 +736,33 @@ async function loadLyricsFor(t, force) {
     return;
   }
   const keywords = extractKeywords(t);
+  // 第一步：标题关键词（新视频标题带真实歌名时，这里就能命中）
+  let found = null;
   try {
     const r = await Lyric.fetchLyric({ keyword: keywords[0], keywords: keywords });
-    if (r && r.ok && r.lyric) {
-      const orig = parseLRC(r.lyric);
-      const trans = parseLRC(r.tlyric || '');
-      lrcLines = mergeBilingual(orig, trans);
-      try { localStorage.setItem(cacheKey, JSON.stringify(lrcLines)); } catch (e) {}
-      if (lrcLines.length) {
-        lastLrcIdx = -2;
-        updateLyric(audio.currentTime);
-        return;
-      }
-    }
+    if (r && r.ok && r.lyric) found = r;
   } catch (e) {}
+  // 第二步：标题是噱头搜不到 → 自动读封面真实歌名再搜（全程自动，无需用户手动搜）
+  if (!found) {
+    const coverKws = await coverOcrKeywords(t);
+    if (coverKws.length) {
+      try {
+        const r2 = await Lyric.fetchLyric({ keyword: coverKws[0], keywords: coverKws });
+        if (r2 && r2.ok && r2.lyric) found = r2;
+      } catch (e) {}
+    }
+  }
+  if (found) {
+    const orig = parseLRC(found.lyric);
+    const trans = parseLRC(found.tlyric || '');
+    lrcLines = mergeBilingual(orig, trans);
+    try { localStorage.setItem(cacheKey, JSON.stringify(lrcLines)); } catch (e) {}
+    if (lrcLines.length) {
+      lastLrcIdx = -2;
+      updateLyric(audio.currentTime);
+      return;
+    }
+  }
   // 没找到：判断是否纯音乐（游戏原声/无歌词版本）
   const nameLower = (t.name || '').toLowerCase();
   const isInstrumental = /纯音乐|原声|ost|instrumental|bgm|开场曲|配乐|forza|soundtrack/i.test(nameLower);
@@ -778,17 +823,73 @@ function renderLyricOffset() {
   el.textContent = (lrcOffset > 0 ? '提前 ' : '延后 ') + Math.abs(lrcOffset).toFixed(1) + 's';
   el.classList.add('on');
 }
-function nudgeLyricOffset(delta) {
-  const t = tracks[current];
-  lrcOffset = Math.round((lrcOffset + delta) * 10) / 10;
-  lrcOffset = Math.max(-600, Math.min(600, lrcOffset));
-  renderLyricOffset();
-  saveLyricOffset(t ? t.name : '');
-  lastLrcIdx = -2;              // 强制重算当前句
-  if (lrcLines.length) updateLyric(audio.currentTime);
-  toast(lrcOffset === 0 ? '歌词已对齐' : (lrcOffset > 0 ? '歌词提前 ' : '歌词延后 ') + Math.abs(lrcOffset).toFixed(1) + 's');
+// 手动「歌词提前/延后」按钮已移除，改为自动对准：点正在唱的歌词行即自动对齐（见 alignLyricTo）
+
+// 播放页「中英」一键切换：与设置页歌词样式的 trans 开关双向同步
+function syncBilingualBtn() {
+  const b = $('#ltBilingual');
+  if (b) b.classList.toggle('on', !!lyricStyle.trans);
 }
-// 手动按钮已移除，改为自动对准：点正在唱的歌词行即自动对齐（见 alignLyricTo）
+const _ltBilingual = $('#ltBilingual');
+if (_ltBilingual) _ltBilingual.onclick = () => {
+  lyricStyle.trans = !lyricStyle.trans;
+  saveLyricStyle();
+  syncBilingualBtn();
+  rerenderLyricNow();
+  toast(lyricStyle.trans ? '已显示外语+中文双语歌词' : '已隐藏翻译行（仅原文）');
+};
+
+// ===== 手动搜歌词：从视频提取的歌名往往是UP主标题，自动匹配不到时手动输入真实歌名 =====
+function openLyricSearch() {
+  const t = tracks[current];
+  const guess = t ? String(t.name || '').replace(/\.[^.]+$/, '') : '';
+  const mask = document.createElement('div');
+  mask.className = 'lrc-search-mask';
+  mask.innerHTML =
+    '<div class="lrc-search-card">' +
+      '<h3>手动搜索歌词</h3>' +
+      '<div class="lsc-tip">从视频提取的歌名常是UP主标题，自动匹配不到。<br>输入真实歌名（可带歌手），如 <b>EMIN Kamin</b>，即可显示外语原文 + 中文翻译双行字幕。</div>' +
+      '<input type="text" id="lscInput" placeholder="例如：EMIN Kamin / 歌手 歌名" value="' + esc(guess) + '">' +
+      '<div class="lsc-btns"><button class="lsc-cancel">取消</button><button class="lsc-go">搜索歌词</button></div>' +
+    '</div>';
+  document.body.appendChild(mask);
+  const input = mask.querySelector('#lscInput');
+  setTimeout(() => { input.focus(); input.select(); }, 50);
+  const close = () => { try { document.body.removeChild(mask); } catch (e) {} };
+  mask.querySelector('.lsc-cancel').onclick = close;
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  const go = async () => {
+    const kw = (input.value || '').trim();
+    if (!kw) { toast('请输入歌名'); return; }
+    close();
+    toast('正在搜索「' + kw + '」的歌词…');
+    const Lyric = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Lyric;
+    if (!Lyric || !Lyric.fetchLyric) { toast('歌词搜索需在 APP 内使用'); return; }
+    try {
+      const r = await Lyric.fetchLyric({ keyword: kw, keywords: [kw] });
+      if (!(r && r.ok && r.lyric)) { toast('没找到「' + kw + '」的歌词，换个歌名试试'); return; }
+      const orig = parseLRC(r.lyric);
+      const trans = parseLRC(r.tlyric || '');
+      const merged = mergeBilingual(orig, trans);
+      if (!merged.length) { toast('歌词解析失败'); return; }
+      lrcLines = merged;
+      lastLrcIdx = -2;
+      // 缓存到当前歌曲，下次直接命中（键名必须与 loadLyricsFor 一致，否则下次播放又丢）
+      if (t) {
+        const key = 'mp_lrc_v5_' + ((t.name || '') + '|' + (t.artist || '')).slice(0, 120);
+        try { localStorage.setItem(key, JSON.stringify(merged)); } catch (e) {}
+      }
+      updateLyric(audio.currentTime);
+      toast('已找到歌词：' + (r.name || kw) + (merged.some(l => l.isTrans) ? '（含中文翻译）' : '（无中文翻译）'));
+    } catch (e) {
+      toast('搜索失败：' + (e && e.message || '网络错误'));
+    }
+  };
+  mask.querySelector('.lsc-go').onclick = go;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+}
+const _ltSearch = $('#ltSearch');
+if (_ltSearch) _ltSearch.onclick = openLyricSearch;
 
 // 点歌词行 = 把这一句对齐到当前播放位置（处理视频片头/前奏长度不同，比 ±0.5s 快得多）
 function alignLyricTo(i) {
@@ -804,7 +905,6 @@ function alignLyricTo(i) {
   saveLyricOffset(t ? t.name : '');
   lastLrcIdx = -2;
   updateLyric(audio.currentTime);
-  const sec = Math.round(lrcLines[k].t);
   toast('歌词已自动对准（点的是正在唱的那句）');
 }
 const _lyBox = $('#nowLyrics');
@@ -838,6 +938,7 @@ function loadLyricStyle() {
     if (typeof s.karaoke === 'boolean') lyricStyle.karaoke = s.karaoke;
     if (typeof s.trans === 'boolean') lyricStyle.trans = s.trans;
   } catch (e) {}
+  syncBilingualBtn();
 }
 function saveLyricStyle() {
   try { localStorage.setItem(LYRIC_STYLE_KEY, JSON.stringify(lyricStyle)); } catch (e) {}
@@ -1022,6 +1123,7 @@ function openLyricStylePanel() {
         if (tLine) tLine.style.display = lyricStyle.trans ? '' : 'none';
       }
       if (k === 'karaoke') { refreshDemo(); startDemo(); }
+      if (k === 'trans') syncBilingualBtn();
       saveLyricStyle(); rerenderLyricNow();
     };
   });

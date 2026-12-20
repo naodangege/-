@@ -295,6 +295,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .lt-btn:active { background: #eef6fa; color: var(--blue); }
 .lt-val { min-width: 66px; text-align: center; font-size: 11px; color: var(--faint); }
 .lt-val.on { color: var(--blue); font-weight: 700; }
+.lt-bilingual { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.lt-bilingual.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+.lt-search { border-color: #ffb84d; color: #e88a1a; background: #fff8ee; }
+
+/* ===== 手动搜歌词面板 ===== */
+.lrc-search-mask { position: fixed; inset: 0; z-index: 3000; background: rgba(20,38,52,.45); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.lrc-search-card { width: 100%; max-width: 340px; background: #fff; border-radius: 16px; padding: 22px 20px 18px; box-shadow: 0 14px 40px rgba(20,40,70,.28); }
+.lrc-search-card h3 { margin: 0 0 6px; font-size: 16px; color: #25303c; }
+.lrc-search-card .lsc-tip { font-size: 12px; color: #8794a3; line-height: 1.6; margin-bottom: 14px; }
+.lrc-search-card input { width: 100%; height: 42px; border: 1px solid #dbe4ec; border-radius: 10px; padding: 0 12px; font-size: 14px; color: #25303c; outline: none; box-sizing: border-box; }
+.lrc-search-card input:focus { border-color: var(--blue); }
+.lrc-search-card .lsc-btns { display: flex; gap: 10px; margin-top: 16px; }
+.lrc-search-card .lsc-btns button { flex: 1; height: 40px; border: 0; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.lsc-cancel { background: #eef3f7; color: #55657a; }
+.lsc-go { background: var(--blue); color: #fff; }
 
 /* ===== 设置页 ===== */
 #settingsView { padding: 4px 14px 24px; }

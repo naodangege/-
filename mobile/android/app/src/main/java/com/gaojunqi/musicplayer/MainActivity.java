@@ -59,6 +59,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BiliDownloadPlugin.class);
         registerPlugin(LyricPlugin.class);
+        registerPlugin(CoverOcrPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(MediaCleanerPlugin.class);
         registerPlugin(MediaButtonPlugin.class);

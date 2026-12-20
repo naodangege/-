@@ -19,8 +19,8 @@
   function onlineUrl(p, ver) { return ONLINE_BASE + p + '?sharecode=' + SC + '&v=' + (ver || Date.now()); }
 
   // ===== 本地版本号（每次发 APK 时手动 +1，与线上 version.js 对比）=====
-  var LOCAL_FRONT_VER = 17;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
-  var LOCAL_NATIVE_VER = '3.14'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
+  var LOCAL_FRONT_VER = 21;      // 前端资源版本（改 renderer.js/styles.css 后 +1）
+  var LOCAL_NATIVE_VER = '3.18'; // 原生代码版本（对应 build.gradle 的 versionName，改 Java 后同步改）
   window.__APP_VER = LOCAL_NATIVE_VER;
   window.__APP_FRONT_VER = LOCAL_FRONT_VER;
 
@@ -241,17 +241,17 @@
         return;
       }
 
-      // 3) 已是最新：也弹一次，让用户知道「可以更新」及入口在哪
-      showDialog({
-        title: '版本更新',
-        body: '当前已是最新版本 <b>v' + LOCAL_NATIVE_VER + '</b>。<br><br>' +
-              '以后想检查更新，随时打开 <b>设置 → 检查更新</b>；' +
-              '有新版本时 App 也会自动提醒你。',
-        confirmText: '知道了',
-        cancelText: '今天不再提示',
-        onConfirm: markTippedToday,
-        onCancel: markTippedToday
-      });
+      // 3) 已是最新：启动自动检查保持静默，不打扰用户；只有手动点「检查更新」才提示
+      if (force) {
+        showDialog({
+          title: '已是最新版本',
+          body: '当前已是最新版本 <b>v' + LOCAL_NATIVE_VER + '</b>。<br><br>有新版本时 App 会自动提醒你。',
+          confirmText: '知道了',
+          cancelText: null
+        });
+      }
+      // 无论哪种情况都记录今天已检查，避免后台重复检测反复触发
+      markTippedToday();
     };
     v.onerror = function () { /* 离线时静默，不打扰 */ };
     document.head.appendChild(v);
@@ -320,7 +320,10 @@
       <input type="range" id="seek" min="0" max="100" value="0" step="0.1">
       <span class="time" id="timeDur">00:00</span>
     </div>
-    <div class="lyric-tune" id="lyricTune" style="display:none"></div>
+    <div class="lyric-tune" id="lyricTune">
+      <span class="lt-btn lt-bilingual on" id="ltBilingual" title="显示/隐藏中文翻译行">中英</span>
+      <span class="lt-btn lt-search" id="ltSearch" title="歌名不对？手动搜歌词">搜歌词</span>
+    </div>
     <div class="now-lyrics" id="nowLyrics">
       <div class="lyric-hint">♪ 播放后点对味的歌词，自动对准 ♪</div>
     </div>
