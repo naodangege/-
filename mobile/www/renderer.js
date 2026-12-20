@@ -607,6 +607,26 @@ function extractKeywords(t) {
   const kws = [];
   const add = (s) => { s = (s || '').trim(); if (s && !kws.includes(s)) kws.push(s); };
 
+  // 从完整原始标题挖真实歌名：B站标题「噱头」Камин(Kamin)壁炉 - EMIN,JONY 里歌名被噱头盖住，
+  // 这里直接抓拉丁/西里尔字母串（Kamin / EMIN / JONY / Камин），多条组合提高命中。
+  const origin = (t.originTitle || '').trim();
+  if (origin && origin !== name) {
+    const noiseRe = /百万级|录音棚|试听|装备听|Hi-?Res|无损|官方|完整版|高清|蓝光|MV|字幕版|纯享版|现场版|Live|Cover|翻唱|小曲|爆火|高富帅|神曲|循环|宿命|天花板/gi;
+    const raw = origin.replace(noiseRe, ' ');
+    const latin = (raw.match(/\d?[A-Za-z][A-Za-z0-9'.\-]{1,30}/g) || [])
+      .filter(w => !/^(Live|Cover|Official|Video|MV|HD|HQ|Full|Album|Single|Remix|feat|ft|The|And)$/i.test(w));
+    const cyr = raw.match(/[\u0400-\u04FF][\u0400-\u04FF\-]{1,30}/g) || [];
+    const zh = (raw.match(/[\u4e00-\u9fa5]{2,4}/g) || [])
+      .filter(w => !/小曲|爆火|高富帅|神曲|循环|宿命|百万|播放|视频|分享|音乐|推荐|超清|高清|完整|俄语区|英语|日语|韩语|地区|小语种/g.test(w));
+    const foreign = Array.from(new Set([...latin, ...cyr]));
+    if (foreign.length) {
+      if (foreign.length >= 2) add(foreign[0] + ' ' + foreign[1]);
+      add(foreign[0]);
+      foreign.slice(1, 4).forEach(w => add(w));
+      if (cyr.length && zh.length) add(cyr[0] + ' ' + zh[0] + ' ' + (latin[0] || ''));
+    }
+  }
+
   // 书名号里含英文的候选（歌名）+ 歌手
   const enCandidates = bracketVals.filter(x => /[a-zA-Z]{2,}/.test(x) && !/^\d{3,4}$/.test(x));
   enCandidates.sort((a, b) => a.length - b.length);
@@ -657,7 +677,7 @@ async function loadLyricsFor(t, force) {
   box.innerHTML = `<div class="lyric-hint">♪ 正在识别歌词… ♪</div>`;
 
   // 缓存：按 歌名+歌手 存，避免重复联网（键名带解析版本，规则一改就自动失效）
-  const cacheKey = 'mp_lrc_v3_' + ((t.name || '') + '|' + (t.artist || '')).slice(0, 120);
+  const cacheKey = 'mp_lrc_v4_' + ((t.name || '') + '|' + (t.artist || '')).slice(0, 120);
   if (!force) {
     try {
       const cached = localStorage.getItem(cacheKey);
@@ -1155,6 +1175,7 @@ $('#btnStartDownload').onclick = async () => {
         const track = {
           id: 'dl_' + Date.now(),
           name: r.title || '下载音频',
+          originTitle: r.originTitle || r.title || '', // 完整原始标题，歌词匹配兜底用
           artist: r.owner || '链接下载',
           album: '链接下载',
           cover: r.pic || null,
