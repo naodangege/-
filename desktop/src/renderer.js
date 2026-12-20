@@ -280,7 +280,7 @@ function renderList() {
 }
 function esc(s) { return String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
-// ===== 分类卡片（酷狗式：按歌手/专辑聚合）=====
+// ===== 分类卡片（按歌手/专辑聚合）=====
 function renderCatCards() {
   const grid = $('#catGrid'); if (!grid) return;
   const byArtist = groupBy('artist'), byAlbum = groupBy('album');
@@ -313,7 +313,7 @@ function groupBy(key) {
   });
   return [...map.values()].sort((a,b) => b.count - a.count);
 }
-// ===== 酷狗首页：轮播 / 榜单 / 金刚区 =====
+// ===== 首页：轮播 / 榜单 / 金刚区 =====
 const HERO_GRADS = [
   'linear-gradient(120deg,#eaf4ff 0%,#dcecff 45%,#cfe4ff 100%)',
   'linear-gradient(120deg,#f3eaff 0%,#e4d9ff 50%,#d5c7ff 100%)',
@@ -433,7 +433,7 @@ function refreshHome() {
   renderHero(); renderCatCards(); renderRank();
 }
 
-// 歌手墙（酷狗式圆形头像网格）
+// 歌手墙（圆形头像网格）
 function renderArtistWall() {
   const wall = $('#artistWall'); if (!wall) return;
   const groups = groupBy('artist');
@@ -446,7 +446,7 @@ function renderArtistWall() {
       <div class="artist-count">${g.count} 首</div>
     </div>`).join('');
 }
-// 专辑墙（酷狗式封面网格）
+// 专辑墙（封面网格）
 function renderAlbumWall() {
   const wall = $('#albumWall'); if (!wall) return;
   const groups = groupBy('album');

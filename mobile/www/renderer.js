@@ -1,4 +1,4 @@
-// ===== 手机版音乐播放器（酷狗风格） =====
+// ===== 手机版音乐播放器 =====
 const $ = (s) => document.querySelector(s);
 const audio = $('#audio');
 let tracks = [];        // [{id, name, artist, album, cover, duration, blobUrl, size, srcPath, ext}]
@@ -715,7 +715,7 @@ function updateLyric(cur) {
     if (lrcLines[i].t <= t + 0.15) idx = i; else break;
   }
   if (idx !== lastLrcIdx) { lastLrcIdx = idx; renderLyric(idx); }
-  // 逐字高亮：每帧根据进度点亮已唱到的字（酷狗卡拉OK效果）
+  // 逐字高亮：每帧根据进度点亮已唱到的字（卡拉OK逐字高亮）
   updateKaraoke(cur);
 }
 
@@ -768,9 +768,7 @@ function nudgeLyricOffset(delta) {
   if (lrcLines.length) updateLyric(audio.currentTime);
   toast(lrcOffset === 0 ? '歌词已对齐' : (lrcOffset > 0 ? '歌词提前 ' : '歌词延后 ') + Math.abs(lrcOffset).toFixed(1) + 's');
 }
-const _ltMinus = $('#ltMinus'), _ltPlus = $('#ltPlus');
-if (_ltMinus) _ltMinus.onclick = () => nudgeLyricOffset(0.5);
-if (_ltPlus) _ltPlus.onclick = () => nudgeLyricOffset(-0.5);
+// 手动按钮已移除，改为自动对准：点正在唱的歌词行即自动对齐（见 alignLyricTo）
 
 // 点歌词行 = 把这一句对齐到当前播放位置（处理视频片头/前奏长度不同，比 ±0.5s 快得多）
 function alignLyricTo(i) {
@@ -787,7 +785,7 @@ function alignLyricTo(i) {
   lastLrcIdx = -2;
   updateLyric(audio.currentTime);
   const sec = Math.round(lrcLines[k].t);
-  toast('已把「这句」对齐到 ' + fmt(sec) + (lrcOffset ? '（偏移 ' + (lrcOffset > 0 ? '+' : '') + lrcOffset.toFixed(1) + 's）' : ''));
+  toast('歌词已自动对准（点的是正在唱的那句）');
 }
 const _lyBox = $('#nowLyrics');
 if (_lyBox) {
@@ -799,10 +797,10 @@ if (_lyBox) {
   });
 }
 
-// ===== 歌词样式（模仿酷狗：颜色 / 大小 / 逐字高亮 / 双语开关）=====
+// ===== 歌词样式（颜色 / 大小 / 逐字高亮 / 双语开关）=====
 const LYRIC_STYLE_KEY = 'mp_lyric_style';
 const LYRIC_PRESETS = [
-  { name: '酷狗蓝', color: '#2fa9c9' },
+  { name: '经典蓝', color: '#2fa9c9' },
   { name: '清新绿', color: '#37c978' },
   { name: '樱花粉', color: '#ff6b9d' },
   { name: '活力橙', color: '#ff8a3d' },
@@ -919,7 +917,7 @@ function openLyricStylePanel() {
   ).join('');
   card.innerHTML = `
     <div class="lyric-style-title">歌词样式</div>
-    <div class="lyric-style-desc">模仿酷狗 · 实时预览，自动保存</div>
+    <div class="lyric-style-desc">实时预览 · 自动保存 · 所见即所得</div>
     <div class="lyric-style-sec">① 歌词颜色</div>
     <div class="lyric-style-colors">
       ${dots}
@@ -930,7 +928,7 @@ function openLyricStylePanel() {
     <div class="lyric-style-scale-label"><span class="lyric-scale-val">${scaleLabel(lyricStyle.scale)} · ${Math.round(lyricStyle.scale * 100)}%</span></div>
     <div class="lyric-style-sec">③ 播放效果</div>
     <div class="lyric-style-row">
-      <div class="lsr-label"><span>逐字高亮</span><span class="lsr-sub">像酷狗一样逐字点亮</span></div>
+      <div class="lsr-label"><span>逐字高亮</span><span class="lsr-sub">逐字点亮，跟唱更准</span></div>
       <div class="ls-switch ${lyricStyle.karaoke ? 'on' : ''}" data-k="karaoke"></div>
     </div>
     <div class="lyric-style-row">

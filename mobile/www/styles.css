@@ -146,13 +146,13 @@ button, input, textarea { font-family: inherit; outline: none; }
 .now-lyrics { width: 100%; flex: 1; min-height: 0; margin-top: 10px; overflow: hidden; text-align: center; position: relative;
   display: flex; flex-direction: column; justify-content: center; padding: 4px 10px 12px; }
 .lyric-hint { color: var(--faint); font-size: 13px; }
-/* 歌词样式由 --lyric-* 变量驱动（设置页「歌词样式」实时调节，模仿酷狗） */
+/* 歌词样式由 --lyric-* 变量驱动（设置页「歌词样式」实时调节） */
 .lyric-line { font-size: calc(15px * var(--lyric-scale, 1)); font-weight: 600; color: rgba(37,48,60,.32); padding: 5px 0; transition: font-size .25s, color .25s;
   line-height: 1.35; word-break: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lyric-line.active { color: var(--lyric-color, #2fa9c9); font-size: calc(18px * var(--lyric-scale, 1)); font-weight: 800; }
 .lyric-line.trans { font-size: calc(12px * var(--lyric-scale, 1)); color: rgba(37,48,60,.26); padding: 1px 0 4px; transition: font-size .25s, color .25s; }
 .lyric-line.trans.active { color: var(--lyric-color2, #5cc4e0); font-size: calc(13px * var(--lyric-scale, 1)); font-weight: 600; }
-/* 逐字高亮：当前句每个字是独立 span，未唱到灰、唱到上色（酷狗卡拉OK效果） */
+/* 逐字高亮：当前句每个字是独立 span，未唱到灰、唱到上色（卡拉OK逐字高亮） */
 .lyric-line .lchar { color: rgba(37,48,60,.30); transition: color .12s linear; }
 .lyric-line .lchar.sung { color: var(--lyric-color, #2fa9c9); }
 .lyric-line.trans .lchar.sung { color: var(--lyric-color2, #5cc4e0); }
